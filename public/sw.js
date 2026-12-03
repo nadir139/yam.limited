@@ -7,8 +7,8 @@
 // - /assets/*: named by content hash and never change, so cache first.
 // - Anything else (Supabase, other origins, non-GET): not touched.
 
-const CACHE = 'yam-shell-v1'
-const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/logo.png']
+const CACHE = 'yam-shell-v2'
+const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/logo.png', '/favicon.svg']
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

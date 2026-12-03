@@ -24,7 +24,7 @@ const Footer = () => (
       <div className="grid gap-10 md:grid-cols-12">
         <div className="md:col-span-6">
           <div className="mb-4 flex items-center gap-3">
-            <img src={Logo} alt="" className="h-10 w-10 rounded-full bg-[hsl(var(--paper))] p-1" />
+            <img src={Logo} alt="" className="h-10 w-10 brightness-0 invert" />
             <span className="serif text-2xl font-semibold">YAM</span>
           </div>
           <p className="max-w-sm text-[15px] leading-relaxed opacity-75">
