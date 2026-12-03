@@ -64,7 +64,7 @@ export default function Sidebar({ onClose }: SidebarProps) {
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
-          {/* The mark is a black-stroked SVG built for the light marketing page.
+          {/* The mark is drawn in navy ink (#121E30) for light grounds.
               Loaded through an <img> it cannot inherit currentColor, so it is
               knocked to white — the sidebar is navy and the logo would
               otherwise be invisible on it. */}
@@ -83,7 +83,7 @@ export default function Sidebar({ onClose }: SidebarProps) {
           <div style={{ minWidth: 0 }}>
             <div style={{ fontSize: '18px', fontWeight: 700, letterSpacing: '-0.02em' }}>YAM</div>
             <div style={{ fontSize: '10px', opacity: 0.6, letterSpacing: '0.05em' }}>
-              MARITIME INTELLIGENCE
+              ONTOLOGY
             </div>
           </div>
         </div>
