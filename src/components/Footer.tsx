@@ -6,8 +6,8 @@ import "@/components/landing/landing.css";
 // sections of the home page are full paths, so they work from every page.
 
 const LINKS = [
+  { label: "Services", to: "/#services" },
   { label: "Method", to: "/#method" },
-  { label: "The record", to: "/#graph" },
   { label: "References", to: "/#references" },
   { label: "Contact", to: "/#contact" },
 ];

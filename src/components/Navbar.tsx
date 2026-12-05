@@ -12,8 +12,8 @@ import "@/components/landing/landing.css";
 // they go home first.
 
 const SECTIONS = [
+  { id: "#services", label: "Services" },
   { id: "#method", label: "Method" },
-  { id: "#graph", label: "The record" },
   { id: "#references", label: "References" },
   { id: "#about", label: "About" },
 ];
@@ -67,9 +67,6 @@ const Navbar = () => {
               {s.label}
             </button>
           ))}
-          <button type="button" onClick={() => navigate("/ontology")} className={`text-[15px] transition-opacity ${text}`}>
-            Ontology
-          </button>
           <span className={`h-5 w-px ${lightText ? "bg-white/30" : "bg-[hsl(var(--rule))]"}`} />
           <button type="button" onClick={() => navigate("/login")} className={`text-[15px] transition-opacity ${text}`}>
             Sign in

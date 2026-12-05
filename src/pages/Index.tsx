@@ -3,9 +3,9 @@ import { useLocation } from "react-router-dom";
 import Navbar from "@/components/Navbar";
 import Hero from "@/components/Hero";
 import References from "@/components/landing/References";
+import Services from "@/components/landing/Services";
 import Method from "@/components/landing/Method";
-import Connected from "@/components/landing/Connected";
-import RecordStory from "@/components/landing/RecordStory";
+import IntroVideo from "@/components/landing/IntroVideo";
 import Projects from "@/components/landing/Projects";
 import WhyYam from "@/components/landing/WhyYam";
 import About from "@/components/About";
@@ -13,9 +13,10 @@ import Contact from "@/components/Contact";
 import Footer from "@/components/Footer";
 import "@/components/landing/landing.css";
 
-// The public home page (Nov 2026 rework): what YAM is, how it works, the
-// record behind it (as a graph, then as a story), the boats, how it differs, who is behind it, contact.
-// The Sardinia concierge has its own page (/sardinia).
+// The public home page: the intro film, then what YAM is, what it does
+// (project management first; engineering, CFD, the ontology and the concierge
+// beside it), how a refit is run, the boats, how it differs, who is behind it,
+// contact. The ontology and the Sardinia concierge have their own pages.
 
 const Index = () => {
   const { hash } = useLocation();
@@ -29,13 +30,13 @@ const Index = () => {
 
   return (
     <div className="landing min-h-screen">
+      <IntroVideo />
       <Navbar />
       <main>
         <Hero />
         <References />
+        <Services />
         <Method />
-        <Connected />
-        <RecordStory />
         <Projects />
         <WhyYam />
         <About />
