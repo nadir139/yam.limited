@@ -1,7 +1,7 @@
 # YAM — Maritime Intelligence Platform
 ## Knowledge Base · Session Log · Development Roadmap
 
-> Last updated: 7 December 2026 (sections 50–61)  
+> Last updated: 7 December 2026 (sections 50–62)  
 > Primary repo: `nadir139/yam.limited` (deployed by Vercel from `main`; GitHub Pages is being retired -- see section 12)  
 > Live URL: `yam.limited`  
 > App URL: `yam.limited/app/dashboard`  
@@ -2974,3 +2974,18 @@ start"; the dock shows the note's fix, and Apply sends
 
 Not yet: "Applied" is worked out from the dates and not stored on the note;
 a re-import of a revised drawing as a diff (ROADMAP §9); web push.
+
+## 62. Buildings are back (Dec 2026)
+
+Buildings are shown again for the first house project, Villa Aquila (asset
+kind BUILDING, with the PROPERTY project "H&C Estate 1" and the OPERATIONS
+project "Villa Aquila · In use"). Aircraft stay hidden.
+
+- `src/lib/features.ts`: `ENABLED_ASSET_KINDS` is VESSEL and BUILDING by
+  default; `VITE_SHOW_ALL_ASSET_KINDS=true` adds AIRCRAFT. No env change is
+  needed in Vercel for buildings.
+- `CreateProjectForm` offers PROPERTY again; the project list shows building
+  projects. Nothing in the database changed (section 50 hid them client-side
+  only).
+- The simulation (§60) and the schedule watch (§61) do not depend on the
+  asset kind, so they work on a building project as they do on a refit.

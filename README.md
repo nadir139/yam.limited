@@ -145,7 +145,7 @@ and Development:
 | --- | --- |
 | `VITE_SUPABASE_URL` | `https://xgpdfefxarllgykjbppn.supabase.co` |
 | `VITE_SUPABASE_ANON_KEY` | the `anon` key from *Supabase → Project Settings → API* |
-| `VITE_SHOW_ALL_ASSET_KINDS` | optional; `true` shows building and aircraft projects again. Unset = boats only (`src/lib/features.ts`) |
+| `VITE_SHOW_ALL_ASSET_KINDS` | optional; `true` also shows aircraft projects. Unset = boats and buildings (`src/lib/features.ts`) |
 
 The `anon` key is designed to be public — it ships inside the client bundle and
 is protected by row-level security, not by secrecy.

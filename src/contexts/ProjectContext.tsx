@@ -48,9 +48,9 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
     enabled: Boolean(email),
     staleTime: 5 * 60_000,
   })
-  // Boats only for now (src/lib/features.ts): projects on a building or an
+  // Boats and buildings for now (src/lib/features.ts): projects on an
   // aircraft stay in the database but are not listed or selectable. A stored
-  // selection pointing at one falls back to the first boat project below.
+  // selection pointing at one falls back to the first shown project below.
   const projects = useMemo(() => (allProjects ?? []).filter(projectIsShown), [allProjects])
 
   const [selected, setSelected] = useState<string | null>(null)
