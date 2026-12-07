@@ -1,7 +1,7 @@
 # YAM — Maritime Intelligence Platform
 ## Knowledge Base · Session Log · Development Roadmap
 
-> Last updated: 7 December 2026 (sections 50–60)  
+> Last updated: 7 December 2026 (sections 50–61)  
 > Primary repo: `nadir139/yam.limited` (deployed by Vercel from `main`; GitHub Pages is being retired -- see section 12)  
 > Live URL: `yam.limited`  
 > App URL: `yam.limited/app/dashboard`  
@@ -2914,3 +2914,63 @@ movement (the project is long past delivery, so every open package is
 already forecast at today). Browser check against a mocked backend:
 finish 15 → 24 Mar (+9 d, 4 d late), two critical packages moved, the
 "Hull and paint complete" stage made late, contingency −€8,000.
+
+## 61. The agent watches, and brings a fix (migration 050)
+
+The agent used to speak only when an event looked worth a note. Now it
+watches for three things that go wrong quietly, and each note can carry a
+fix that was simulated before it was written. A person applies it.
+
+**Late parts.** `part_orders` (project, part, the work package that needs
+it, supplier, reference, ordered / expected / received, cancel with reason).
+Actions `action_record_part_order` and `action_update_part_order` (null
+keeps a field; a receipt cannot be in the future; same roles as parts).
+Events PART_ORDERED, PART_ORDER_UPDATED, PART_RECEIVED, PART_ORDER_CANCELLED
+on the PART. A part arriving on day D is fitted from D + 1, so it is late
+when D + 1 is after the package's *forecast* start. Work already under way
+is left out. UI: an **Orders** tab on each part (record, Received, Date,
+Cancel, and a red line when it is late). The agent reads orders in
+`get_parts` with `part_id`.
+
+**New revisions.** `action_register_document_revision`: same doc_number,
+Rev.N+1 (or `p_revision`), the old row SUPERSEDED and kept, `supersedes_id`
+on the new one. `unique(project_id, doc_number)` became
+`unique(project_id, doc_number, revision)` plus one current row per number.
+Event DOCUMENT_REVISED. UI: "New rev." on each current row in Documents.
+The note lists what the old revision was linked to and the parts recorded
+from it (`part_references` / `part_links` still point at the old row).
+
+**Slips.** Each morning, after the brief, `watchSchedule()` runs on every
+project with work packages: late parts, critical packages that have not
+started, and the forecast finish against `planned_delivery`. One NOTICE per
+project, deduped on a signature of what was found (the finish counts by the
+week), so a project that stays late is not told so every day.
+
+**Fixes.** `agent_notes.proposals`:
+`[{kind:'action', action, params, label, effect} | {kind:'link', href, label}]`.
+Today the only Action offered is `action_reschedule_work_package`: start the
+package the day after the part arrives, same duration, with the effect on
+the finish computed by the engine (`replanAfter` in
+`supabase/functions/agent/watch.ts`). The app runs only Actions on its own
+allow-list (`NoteProposals.tsx`), links only inside `/app/`, and shows
+"Applied" once the record holds the proposed dates. The Action checks the
+person's permission as usual.
+
+The trigger fires on DOCUMENT_REVISED, on PART_ORDERED with an expected date
+and a work package, and on PART_ORDER_UPDATED when the expected date moved.
+agent-watch decides whether a part is late before it calls Claude, so an
+on-time order costs nothing.
+
+Verified: Deno tests for the watcher (late part with fix and finish effect;
+on-time, received, cancelled, spare and started orders ignored; overdue
+delivery; signature stable; quiet plan empty). On the live database, in a
+rolled-back transaction: record, refuse expected-before-ordered, move the
+date, unchanged on repeat, refuse a future receipt, receive, refuse a
+cancel without reason, revise to Rev.1 (old SUPERSEDED), refuse revising a
+superseded row, named Rev.B, the five events, crew refused. Browser check
+against a mocked backend: the Orders tab flags "1 d after WP-PAINT-001 can
+start"; the dock shows the note's fix, and Apply sends
+`action_reschedule_work_package` with the proposed dates.
+
+Not yet: "Applied" is worked out from the dates and not stored on the note;
+a re-import of a revised drawing as a diff (ROADMAP §9); web push.

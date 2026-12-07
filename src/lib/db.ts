@@ -1028,6 +1028,38 @@ export async function uploadDocument(
   return unwrap(data, error, 'Register document') as Document
 }
 
+/**
+ * A new revision of an existing document (migration 050): the file goes to
+ * Storage like any upload, then the Action files it as Rev.N+1 and marks the
+ * old row SUPERSEDED. The agent then lists what the old revision touched.
+ */
+export async function uploadDocumentRevision(
+  doc: Pick<Document, 'id' | 'project_id' | 'linked_object_type'>,
+  file: File,
+  note: string | null,
+): Promise<Document> {
+  const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_')
+  const path = `${doc.project_id}/${doc.linked_object_type ?? 'general'}/${Date.now()}_${safeName}`
+  const { error: storageError } = await supabase.storage
+    .from('project-documents')
+    .upload(path, file, { upsert: false })
+  if (storageError) throw new Error(`Storage upload failed: ${storageError.message}`)
+
+  const { data, error } = await supabase.rpc('action_register_document_revision', {
+    p_document_id: doc.id,
+    p_storage_path: path,
+    p_file_size: file.size,
+    p_mime_type: file.type,
+    p_note: note ?? undefined,
+  })
+  if (error) {
+    // Uploaded but not filed: remove it so it is not orphaned.
+    await supabase.storage.from('project-documents').remove([path]).catch(() => undefined)
+  }
+  const result = unwrap(data, error, 'Register revision') as unknown as { document: Document }
+  return result.document
+}
+
 /** How long an opened document link stays valid. */
 const DOCUMENT_URL_TTL_SECONDS = 10 * 60
 
@@ -2422,4 +2454,61 @@ export async function voidFlight(projectId: string, flightId: string, reason: st
 export async function openTechLog(fromProjectId: string): Promise<Project> {
   const { data, error } = await supabase.rpc('action_open_tech_log', { p_from_project_id: fromProjectId })
   return (unwrap(data, error, 'Open the tech log') as unknown as { project: Project }).project
+}
+
+
+// ─── Part orders (migration 050) ─────────────────────────────────────────────
+//
+// A part ordered for this project and the work package that needs it. The
+// agent compares the expected date with that package's forecast start.
+
+export type PartOrder = Database['public']['Tables']['part_orders']['Row']
+
+export async function fetchPartOrders(projectId: string, partId?: string): Promise<PartOrder[]> {
+  let q = supabase.from('part_orders').select('*').eq('project_id', projectId)
+  if (partId) q = q.eq('part_id', partId)
+  const { data, error } = await q.order('created_at', { ascending: false })
+  if (error) throw error
+  return data ?? []
+}
+
+export async function recordPartOrder(
+  projectId: string,
+  input: {
+    partId: string
+    workPackageId: string | null
+    supplier: string | null
+    reference: string | null
+    orderedOn: string | null
+    expectedOn: string | null
+  },
+): Promise<PartOrder> {
+  const { data, error } = await supabase.rpc('action_record_part_order', {
+    p_project_id: projectId,
+    p_part_id: input.partId,
+    p_work_package_id: input.workPackageId ?? undefined,
+    p_supplier: input.supplier ?? undefined,
+    p_reference: input.reference ?? undefined,
+    p_ordered_on: input.orderedOn ?? undefined,
+    p_expected_on: input.expectedOn ?? undefined,
+  })
+  return (unwrap(data, error, 'Record part order') as unknown as { order: PartOrder }).order
+}
+
+/** Null leaves a field as it is; cancel needs a reason. */
+export async function updatePartOrder(input: {
+  orderId: string
+  expectedOn?: string | null
+  receivedOn?: string | null
+  reason?: string | null
+  cancel?: boolean
+}): Promise<PartOrder> {
+  const { data, error } = await supabase.rpc('action_update_part_order', {
+    p_order_id: input.orderId,
+    p_expected_on: input.expectedOn ?? undefined,
+    p_received_on: input.receivedOn ?? undefined,
+    p_reason: input.reason ?? undefined,
+    p_cancel: input.cancel ?? false,
+  })
+  return (unwrap(data, error, 'Update part order') as unknown as { order: PartOrder }).order
 }

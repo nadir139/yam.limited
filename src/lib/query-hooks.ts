@@ -1672,3 +1672,45 @@ export function useOpenTechLog() {
     },
   })
 }
+
+// ─── Part orders and document revisions (migration 050) ─────────────────────
+
+export const usePartOrders = (partId?: string) => {
+  const projectId = useProjectId()
+  return useQuery({
+    queryKey: ['part-orders', projectId, partId ?? 'all'],
+    queryFn: () => db.fetchPartOrders(projectId, partId),
+    enabled: !!projectId,
+  })
+}
+
+function usePartOrderInvalidation() {
+  const qc = useQueryClient()
+  return () => {
+    qc.invalidateQueries({ queryKey: ['part-orders'] })
+    qc.invalidateQueries({ queryKey: ['events'] })
+  }
+}
+
+export function useRecordPartOrder() {
+  const invalidate = usePartOrderInvalidation()
+  const projectId = useProjectId()
+  return useMutation({
+    mutationFn: (input: Parameters<typeof db.recordPartOrder>[1]) => db.recordPartOrder(projectId, input),
+    onSuccess: invalidate,
+  })
+}
+
+export function useUpdatePartOrder() {
+  const invalidate = usePartOrderInvalidation()
+  return useMutation({ mutationFn: db.updatePartOrder, onSuccess: invalidate })
+}
+
+export function useUploadDocumentRevision() {
+  const invalidate = useCascadeInvalidation()
+  return useMutation({
+    mutationFn: (v: { doc: Parameters<typeof db.uploadDocumentRevision>[0]; file: File; note: string | null }) =>
+      db.uploadDocumentRevision(v.doc, v.file, v.note),
+    onSuccess: invalidate,
+  })
+}

@@ -10,6 +10,7 @@ import { pageContext } from './page-context'
 import ChatObjectPanel from '@/pages/agent/ChatObjectPanel'
 import { useAgentThread } from './useAgentThread'
 import { noticesOf, useAgentNotes } from './notes'
+import NoteProposals from './NoteProposals'
 
 // The agent beside every page. Loaded lazily the first time the dock opens,
 // so the shell stays light for people who never ask.
@@ -140,6 +141,7 @@ export default function AgentDockPanel({
                   <LinkedText text={n.body} index={n.refs} openNumbers={openNumbers(`n:${n.id}`)} onToggle={toggle(`n:${n.id}`)} />
                 </div>
                 {panels(`n:${n.id}`)}
+                <NoteProposals proposals={n.proposals} onNavigate={onClose} />
                 {n.suggestion && (
                   <button
                     type="button"

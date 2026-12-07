@@ -1,7 +1,8 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
 import Anthropic from "npm:@anthropic-ai/sdk";
-import { describeDecision, simulateDecision } from "../agent/schedule.ts";
+import { computeSchedule, delaysFromChangeOrders, describeDecision, simulateDecision } from "../agent/schedule.ts";
+import { describeLatePart, findLateParts, watchSchedule, type WatchOrder, type WatchProposal } from "../agent/watch.ts";
 
 // agent-watch: the agent speaking first (migration 046).
 //
@@ -139,28 +140,49 @@ const describeProject = (p: NonNullable<Awaited<ReturnType<typeof projectHeader>
  * does to the finish and the contingency, from the engine the chart uses.
  * No payment stages: event notes go to every member, stages only to MONEY.
  */
+/** Everything the schedule engine needs for one project, read with the service role. */
+async function loadPlan(projectId: string) {
+  const [wps, deps, cos, defects, proj, orders] = await Promise.all([
+    db.from("work_packages")
+      .select("id, wp_number, title, discipline, status, planned_start, planned_end, actual_start, actual_end, baseline_start, baseline_end")
+      .eq("project_id", projectId),
+    db.from("work_package_dependencies").select("predecessor_id, successor_id, kind, lag_days")
+      .eq("project_id", projectId).is("removed_at", null),
+    db.from("change_orders").select("id, co_number, title, status, cost_delta, schedule_delta_days, defect_record_id")
+      .eq("project_id", projectId),
+    db.from("defect_records").select("id, work_package_id").eq("project_id", projectId),
+    db.from("projects").select("planned_delivery, budget_locked, budget_contingency").eq("id", projectId).maybeSingle(),
+    db.from("part_orders")
+      .select("id, part_id, work_package_id, supplier, expected_on, received_on, cancelled_at, part:parts(name)")
+      .eq("project_id", projectId).is("received_on", null).is("cancelled_at", null),
+  ]);
+  const changeOrders = cos.data ?? [];
+  const defectRows = defects.data ?? [];
+  type OrderRow = Omit<WatchOrder, "part_name"> & { part?: { name?: string } | null };
+  return {
+    workPackages: wps.data ?? [],
+    dependencies: deps.data ?? [],
+    changeOrders,
+    defects: defectRows,
+    delays: delaysFromChangeOrders(changeOrders, defectRows),
+    project: proj.data,
+    orders: ((orders.data ?? []) as unknown as OrderRow[]).map((o) => ({ ...o, part_name: o.part?.name ?? "a part" })),
+    today: today(),
+  };
+}
+
 async function decisionFacts(projectId: string, changeOrderId: string): Promise<string[]> {
   try {
-    const [wps, deps, cos, defects, proj] = await Promise.all([
-      db.from("work_packages")
-        .select("id, wp_number, title, discipline, status, planned_start, planned_end, actual_start, actual_end, baseline_start, baseline_end")
-        .eq("project_id", projectId),
-      db.from("work_package_dependencies").select("predecessor_id, successor_id, kind, lag_days")
-        .eq("project_id", projectId).is("removed_at", null),
-      db.from("change_orders").select("id, co_number, title, status, cost_delta, schedule_delta_days, defect_record_id")
-        .eq("project_id", projectId),
-      db.from("defect_records").select("id, work_package_id").eq("project_id", projectId),
-      db.from("projects").select("planned_delivery, budget_locked, budget_contingency").eq("id", projectId).maybeSingle(),
-    ]);
+    const plan = await loadPlan(projectId);
     const impact = simulateDecision({
-      workPackages: wps.data ?? [],
-      dependencies: deps.data ?? [],
-      changeOrders: cos.data ?? [],
-      defects: defects.data ?? [],
-      today: today(),
+      workPackages: plan.workPackages,
+      dependencies: plan.dependencies,
+      changeOrders: plan.changeOrders,
+      defects: plan.defects,
+      today: plan.today,
       changeOrderId,
-      plannedDelivery: proj.data?.planned_delivery ?? null,
-      budget: proj.data ? { locked: proj.data.budget_locked, contingency: proj.data.budget_contingency } : undefined,
+      plannedDelivery: plan.project?.planned_delivery ?? null,
+      budget: plan.project ? { locked: plan.project.budget_locked, contingency: plan.project.budget_contingency } : undefined,
     });
     return impact ? ["Simulated with the project's schedule:", ...describeDecision(impact)] : [];
   } catch (err) {
@@ -180,6 +202,7 @@ async function onEvent(eventId: string) {
 
   const refs: Refs = {};
   const facts: string[] = [];
+  const proposals: WatchProposal[] = [];
   let number: string | null = null;
   const add = (type: string, id: string, num: string | null, label: string) => {
     if (num) refs[num] = { type, id, label };
@@ -287,6 +310,74 @@ async function onEvent(eventId: string) {
       }
       break;
     }
+    case "PART": {
+      // A part order (migration 050): a note only when the part will arrive
+      // after its work can start, or its delivery date has passed. Checked
+      // here, before any call to Claude.
+      if (ev.event_type !== "PART_ORDERED" && ev.event_type !== "PART_ORDER_UPDATED") return { skipped: ev.event_type };
+      const orderId = ev.after_state?.order_id;
+      if (!orderId) return { skipped: "no order" };
+      const plan = await loadPlan(ev.project_id);
+      const order = plan.orders.find((o) => o.id === orderId);
+      if (!order) return { skipped: "order received or cancelled" };
+      const base = computeSchedule({ workPackages: plan.workPackages, dependencies: plan.dependencies, delays: plan.delays, today: plan.today });
+      const [late] = findLateParts(plan, base, [order]);
+      if (!late) return { skipped: "part on time" };
+      number = late.wpNumber;
+      add("WORK_PACKAGE", late.wpId, late.wpNumber, late.wpTitle);
+      facts.push(
+        ev.event_type === "PART_ORDERED"
+          ? `${order.part_name} was ordered${order.supplier ? ` from ${order.supplier}` : ""} for ${late.wpNumber} "${late.wpTitle}".`
+          : `The expected date of ${order.part_name} moved from ${ev.before_state?.expected_on ?? "none"} to ${order.expected_on}` +
+            `${ev.after_state?.reason ? ` (${ev.after_state.reason})` : ""}.`,
+        describeLatePart(late),
+      );
+      if (late.fix) proposals.push(late.fix.proposal);
+      break;
+    }
+    case "DOCUMENT": {
+      if (ev.event_type !== "DOCUMENT_REVISED") return { skipped: ev.event_type };
+      const { data: doc } = await db.from("documents").select("*").eq("id", ev.object_id).maybeSingle();
+      if (!doc) return { skipped: "no document" };
+      number = doc.doc_number;
+      add("DOCUMENT", doc.id, doc.doc_number, doc.title);
+      const oldId = doc.supersedes_id as string | null;
+      facts.push(`Document ${doc.doc_number} "${doc.title}" has a new revision, ${doc.revision}` +
+        `${ev.before_state?.revision ? `, replacing ${ev.before_state.revision}` : ""}.` +
+        `${ev.after_state?.note ? ` What changed, per the uploader: ${String(ev.after_state.note).slice(0, 400)}` : ""}`);
+      if (doc.linked_object_type && doc.linked_object_id) {
+        const tables: Record<string, [string, string]> = {
+          WORK_PACKAGE: ["work_packages", "wp_number"], DEFECT_RECORD: ["defect_records", "ncr_number"],
+          CHANGE_ORDER: ["change_orders", "co_number"], INSPECTION_EVENT: ["inspection_events", "inspection_number"],
+          OWNER_APPROVAL: ["owner_approvals", "approval_number"],
+        };
+        const t = tables[doc.linked_object_type];
+        if (t) {
+          const { data: o } = await db.from(t[0]).select(`id, title, ${t[1]}`).eq("id", doc.linked_object_id).maybeSingle();
+          const row = o as Record<string, string> | null;
+          if (row) {
+            add(doc.linked_object_type, row.id, row[t[1]], row.title);
+            facts.push(`It belongs to ${row[t[1]]} "${row.title}".`);
+          }
+        }
+      }
+      if (oldId) {
+        const [{ data: drawn }, { data: linked }] = await Promise.all([
+          db.from("part_references").select("page, sheet, part:parts(name)").eq("document_id", oldId).limit(40),
+          db.from("part_links").select("part:parts(name)").eq("object_type", "DOCUMENT").eq("object_id", oldId).is("removed_at", null).limit(40),
+        ]);
+        type R = { page?: number | null; sheet?: string | null; part?: { name?: string } | null };
+        const names = [...new Set([...(drawn ?? []) as unknown as R[], ...(linked ?? []) as unknown as R[]]
+          .map((r) => r.part?.name).filter(Boolean))] as string[];
+        if (names.length) {
+          facts.push(`The parts recorded from the old revision (${names.length}): ${names.slice(0, 15).join(", ")}${names.length > 15 ? ", ..." : ""}. ` +
+            `They still point at the old revision until someone checks them against the new one.`);
+          proposals.push({ kind: "link", href: "/app/parts/import", label: `Read ${doc.doc_number} ${doc.revision} for parts` });
+        }
+      }
+      proposals.push({ kind: "link", href: "/app/documents", label: `Open ${doc.doc_number} ${doc.revision}` });
+      break;
+    }
     default:
       return { skipped: `object type ${ev.object_type}` };
   }
@@ -308,6 +399,9 @@ async function onEvent(eventId: string) {
       `\n\nWrite a note for the team. title: what happened, starting with the record number. ` +
       `body: one to three sentences on why it matters and what it touches (work, cost, schedule, class, who must act); ` +
         `when a simulation is given, say what approving does to the finish and the contingency, in its numbers. ` +
+      (proposals.some((p) => p.kind === "action")
+        ? `A fix is offered under the note with an Apply button; mention it in one short clause, do not repeat its dates. `
+        : "") +
       `suggestion: the most useful next question to ask you about it.`,
     "low",
   );
@@ -324,6 +418,7 @@ async function onEvent(eventId: string) {
     object_id: ev.object_id,
     object_number: number,
     refs,
+    proposals,
     source_event_id: ev.id,
     dedupe_key: `event:${ev.id}`,
   });
@@ -462,11 +557,60 @@ async function morning(onlyProject?: string, sendEmail = true) {
       }
     }
 
+    try {
+      const watched = await scheduleWatch(id, project);
+      if (watched) out.push({ project: project.name, watch: watched });
+    } catch (err) {
+      // The brief went out; a failed watch must not stop the next project.
+      console.error("schedule watch failed", project.name, err);
+    }
+
     let emailed = 0;
     if (sendEmail && (briefs.ALL || briefs.MONEY)) emailed = await emailBrief(project, briefs);
     out.push({ project: project.name, briefs: Object.keys(briefs), emailed });
   }
   return out;
+}
+
+// ─── The schedule watch ──────────────────────────────────────────────────────────
+//
+// Each morning: late parts, critical work that has not started, the finish
+// against the delivery, each with a fix simulated by the engine. One note per
+// project, written again only when what was found changes (the dedupe key is
+// the signature), so a project that stays late is not told so every day.
+
+const hash = (s: string) => {
+  let h = 5381;
+  for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
+  return (h >>> 0).toString(36);
+};
+
+async function scheduleWatch(projectId: string, project: NonNullable<Awaited<ReturnType<typeof projectHeader>>>) {
+  const plan = await loadPlan(projectId);
+  if (!plan.workPackages.length) return null;
+  const w = watchSchedule(plan, plan.orders, plan.project?.planned_delivery ?? null);
+  if (!w.facts.length) return null;
+
+  const dedupe = `watch:${projectId}:${hash(w.signature)}`;
+  const { data: seen } = await db.from("agent_notes").select("id").eq("dedupe_key", dedupe).maybeSingle();
+  if (seen) return "unchanged";
+
+  const refs: Refs = {};
+  for (const r of w.refs) refs[r.number] = { type: "WORK_PACKAGE", id: r.id, label: r.title };
+  const note = await write(
+    `${describeProject(project)} Today is ${today()}.\n\nWhat the schedule watch found:\n${w.facts.join("\n")}\n\n` +
+      `Write a note for the team. title: the most serious finding, under 80 characters. ` +
+      `body: two or three sentences: what is at risk and by how much, in the numbers given. ` +
+      (w.proposals.length ? `Fixes are offered under the note with Apply buttons; say so in one clause. ` : "") +
+      `suggestion: the most useful next question to ask you about it.`,
+    "low",
+  );
+  if (!note) return null;
+  await db.from("agent_notes").upsert({
+    project_id: projectId, kind: "NOTICE", audience: "ALL", title: note.title, body: note.body,
+    suggestion: note.suggestion || null, refs, proposals: w.proposals, dedupe_key: dedupe,
+  }, { onConflict: "dedupe_key", ignoreDuplicates: true });
+  return note.title;
 }
 
 // ─── Email ─────────────────────────────────────────────────────────────────────
