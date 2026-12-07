@@ -20,6 +20,18 @@ Next, in order:
    (confirms `RESEND_API_KEY` and the sender domain).
 4. Per-person briefs (today they are per project and audience).
 
+## Dec 2026 — from the Airsup comparison
+
+Done 7 Dec: **simulate before you approve** (PR #80, YAM-KNOWLEDGE §60): the
+approval queue, the agent and agent-watch show the finish, the packages that
+move, the payment stages and the contingency either way. **The agent watches
+and brings a fix** (migration 050, §61): late parts against the forecast,
+new document revisions, a morning schedule watch; fixes on notes with Apply.
+
+Next: a priced offer on the landing page; more fixes on notes (link two
+packages SS instead of FS, chase a supplier as an action item); the revised
+drawing re-read as a diff.
+
 ## Focus and freeze (20 Nov 2026)
 
 Live usage on 20 Nov: 4 accounts, 1 active in 30 days, no contact inquiries

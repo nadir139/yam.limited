@@ -20,8 +20,24 @@ export interface AgentNote {
   object_number: string | null
   suggestion: string | null
   refs: Record<string, ObjectRef>
+  /** Fixes the agent simulated and a person may apply (migration 050). */
+  proposals?: NoteProposal[]
   created_at: string
 }
+
+/**
+ * A fix offered on a note. Written by agent-watch only; the app runs only the
+ * Actions it knows (see NoteProposals), and the Action checks permission.
+ */
+export type NoteProposal =
+  | {
+      kind: 'action'
+      action: string
+      params: Record<string, string | number | boolean | null>
+      label: string
+      effect: string
+    }
+  | { kind: 'link'; href: string; label: string }
 
 export async function fetchAgentNotes(projectId: string): Promise<AgentNote[]> {
   const { data, error } = await supabase

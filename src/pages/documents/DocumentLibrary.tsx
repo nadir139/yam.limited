@@ -11,6 +11,7 @@ import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from '@
 import { useDocuments, useVocabulary } from '@/lib/query-hooks'
 import { useTranslation } from '@/lib/i18n'
 import UploadDocumentForm from '@/components/actions/UploadDocumentForm'
+import ReviseDocumentButton from '@/components/actions/ReviseDocumentButton'
 import { day } from '@/lib/format'
 
 const DOC_TYPE_STYLES: Record<string, { bg: string; text: string }> = {
@@ -186,6 +187,7 @@ export default function DocumentLibrary() {
                     {formatBytes(doc.file_size)}
                   </TableCell>
                   <TableCell>
+                    <div className="flex items-center gap-1">
                     {hasDocumentFile(doc) ? (
                       <DocumentOpenLink doc={doc} className="flex items-center gap-1 text-xs hover:underline">
                         <Download size={12} />
@@ -194,6 +196,8 @@ export default function DocumentLibrary() {
                     ) : (
                       <span className="text-xs" style={{ color: 'hsl(var(--muted-foreground))' }}>—</span>
                     )}
+                    <ReviseDocumentButton doc={doc} />
+                    </div>
                   </TableCell>
                 </TableRow>
               )

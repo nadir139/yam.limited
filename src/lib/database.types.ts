@@ -135,6 +135,7 @@ export type Database = {
           object_number: string | null
           object_type: Database["public"]["Enums"]["object_type"] | null
           project_id: string
+          proposals: Json
           refs: Json
           source_event_id: string | null
           suggestion: string | null
@@ -151,6 +152,7 @@ export type Database = {
           object_number?: string | null
           object_type?: Database["public"]["Enums"]["object_type"] | null
           project_id: string
+          proposals?: Json
           refs?: Json
           source_event_id?: string | null
           suggestion?: string | null
@@ -167,6 +169,7 @@ export type Database = {
           object_number?: string | null
           object_type?: Database["public"]["Enums"]["object_type"] | null
           project_id?: string
+          proposals?: Json
           refs?: Json
           source_event_id?: string | null
           suggestion?: string | null
@@ -712,6 +715,7 @@ export type Database = {
           revision: string
           status: Database["public"]["Enums"]["document_status"]
           storage_path: string | null
+          supersedes_id: string | null
           title: string
           uploaded_by: string
           uploaded_date: string
@@ -731,6 +735,7 @@ export type Database = {
           revision?: string
           status?: Database["public"]["Enums"]["document_status"]
           storage_path?: string | null
+          supersedes_id?: string | null
           title: string
           uploaded_by: string
           uploaded_date?: string
@@ -750,6 +755,7 @@ export type Database = {
           revision?: string
           status?: Database["public"]["Enums"]["document_status"]
           storage_path?: string | null
+          supersedes_id?: string | null
           title?: string
           uploaded_by?: string
           uploaded_date?: string
@@ -2089,6 +2095,88 @@ export type Database = {
             columns: ["project_id"]
             isOneToOne: false
             referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      part_orders: {
+        Row: {
+          cancelled_at: string | null
+          cancelled_by_name: string | null
+          cancelled_reason: string | null
+          created_at: string
+          created_by: string | null
+          created_by_name: string | null
+          expected_on: string | null
+          id: string
+          notes: string | null
+          ordered_on: string | null
+          part_id: string
+          project_id: string
+          received_on: string | null
+          reference: string | null
+          supplier: string | null
+          updated_at: string | null
+          work_package_id: string | null
+        }
+        Insert: {
+          cancelled_at?: string | null
+          cancelled_by_name?: string | null
+          cancelled_reason?: string | null
+          created_at?: string
+          created_by?: string | null
+          created_by_name?: string | null
+          expected_on?: string | null
+          id?: string
+          notes?: string | null
+          ordered_on?: string | null
+          part_id: string
+          project_id: string
+          received_on?: string | null
+          reference?: string | null
+          supplier?: string | null
+          updated_at?: string | null
+          work_package_id?: string | null
+        }
+        Update: {
+          cancelled_at?: string | null
+          cancelled_by_name?: string | null
+          cancelled_reason?: string | null
+          created_at?: string
+          created_by?: string | null
+          created_by_name?: string | null
+          expected_on?: string | null
+          id?: string
+          notes?: string | null
+          ordered_on?: string | null
+          part_id?: string
+          project_id?: string
+          received_on?: string | null
+          reference?: string | null
+          supplier?: string | null
+          updated_at?: string | null
+          work_package_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "part_orders_part_id_fkey"
+            columns: ["part_id"]
+            isOneToOne: false
+            referencedRelation: "parts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "part_orders_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "part_orders_work_package_id_fkey"
+            columns: ["work_package_id"]
+            isOneToOne: false
+            referencedRelation: "work_packages"
             referencedColumns: ["id"]
           },
         ]
@@ -3757,6 +3845,19 @@ export type Database = {
         }
         Returns: Json
       }
+      action_record_part_order: {
+        Args: {
+          p_expected_on?: string
+          p_notes?: string
+          p_ordered_on?: string
+          p_part_id: string
+          p_project_id?: string
+          p_reference?: string
+          p_supplier?: string
+          p_work_package_id?: string
+        }
+        Returns: Json
+      }
       action_register_document: {
         Args: {
           p_doc_type: string
@@ -3769,6 +3870,18 @@ export type Database = {
           p_project_id?: string
           p_storage_path?: string
           p_title: string
+        }
+        Returns: Json
+      }
+      action_register_document_revision: {
+        Args: {
+          p_document_id: string
+          p_file_size?: number
+          p_file_url?: string
+          p_mime_type?: string
+          p_note?: string
+          p_revision?: string
+          p_storage_path?: string
         }
         Returns: Json
       }
@@ -3996,6 +4109,18 @@ export type Database = {
           p_project_id?: string
           p_reason?: string
           p_serial_number?: string
+        }
+        Returns: Json
+      }
+      action_update_part_order: {
+        Args: {
+          p_cancel?: boolean
+          p_expected_on?: string
+          p_order_id: string
+          p_received_on?: string
+          p_reason?: string
+          p_reference?: string
+          p_supplier?: string
         }
         Returns: Json
       }
