@@ -297,6 +297,10 @@ async function onEvent(eventId: string) {
     if (num && c.object_id) add(c.object_type, c.object_id, num, label);
     facts.push(`In the same step the system created ${c.object_type.replace(/_/g, " ").toLowerCase()}${num ? ` ${num}` : ""}${label ? ` "${label}"` : ""}.`);
   }
+  // Most change orders are born in the NCR cascade, so the note is written on
+  // the NCR's event: simulate the change order it created here too.
+  const cascadedCo = (cascade ?? []).find((c) => c.object_type === "CHANGE_ORDER" && c.object_id);
+  if (cascadedCo) facts.push(...await decisionFacts(ev.project_id, cascadedCo.object_id));
 
   const note = await write(
     `${describeProject(project)}\n\nJust now ${ev.triggered_by_name ?? "someone"} recorded: ${ev.event_type.replace(/_/g, " ").toLowerCase()}.\n\n` +
