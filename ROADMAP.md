@@ -41,7 +41,7 @@ widening it.
 **Frozen** (built, kept in the database, hidden or not extended; no new work
 until a paying user asks for it):
 
-- Buildings and aircraft (043–045) — hidden by `VITE_SHOW_ALL_ASSET_KINDS`.
+- Aircraft (045) — hidden by `VITE_SHOW_ALL_ASSET_KINDS`. Buildings (043–044) shown again since Dec 2026 (Villa Aquila).
 - Revolut Business API (041) — the Connect card is hidden unless
   `VITE_SHOW_REVOLUT_API=true` or an account is already connected; CSV import stays.
 - Licensed escrow partner (PARTNER_ESCROW), aircraft cycles, building meters.

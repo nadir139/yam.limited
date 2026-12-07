@@ -18,7 +18,7 @@ import { projectTypeIsShown } from '@/lib/features'
 // placeholder data into it. The Action defaults the phase to PRE_SURVEY and
 // enrols the creator as owner's representative.
 
-// Property and aircraft types are offered only when those asset kinds are
+// Aircraft types are offered only when that asset kind is
 // switched on (src/lib/features.ts).
 const TYPES: Project['project_type'][] = ([
   'FIVE_YEAR_SURVEY',
