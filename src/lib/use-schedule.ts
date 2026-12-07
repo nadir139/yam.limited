@@ -2,13 +2,22 @@ import { useMemo } from 'react'
 import {
   useApprovals,
   useChangeOrders,
+  usePaymentStatus,
   useDefects,
   useDependencies,
   useInspections,
   useProject,
   useWorkPackages,
 } from './query-hooks'
-import { computeSchedule, delaysFromChangeOrders, toDay, type ScheduleResult } from './schedule'
+import {
+  computeSchedule,
+  delaysFromChangeOrders,
+  simulateDecision,
+  toDay,
+  type DecisionImpact,
+  type DecisionStage,
+  type ScheduleResult,
+} from './schedule'
 import { localToday } from './format'
 import type { GanttLine, GanttMarker } from '@/components/gantt/Gantt'
 import type { WorkPackageDependency } from './types'
@@ -149,5 +158,70 @@ export function useProjectSchedule(): ProjectSchedule {
     deps.data, deps.isLoading, deps.error,
     cos.data, defects.data, inspections.data, approvals.data,
     today, refetchProject, refetchWps, refetchDeps,
+  ])
+}
+
+/**
+ * "Simulate before you approve": what deciding a change order does to the
+ * finish, the packages after it, the payment stages and the contingency.
+ *
+ * Returns a function so a page with several pending approvals simulates each
+ * from one read of the record. `withMoney` adds payment stages; pass it only
+ * for people who may read payments (the payment_status read refuses others).
+ */
+export function useDecisionImpact(withMoney: boolean): {
+  impactOf: (changeOrderId: string | null | undefined) => DecisionImpact | null
+  isLoading: boolean
+} {
+  const project = useProject()
+  const wps = useWorkPackages()
+  const deps = useDependencies()
+  const cos = useChangeOrders()
+  const defects = useDefects()
+  const payments = usePaymentStatus(withMoney)
+  const today = localToday()
+
+  return useMemo(() => {
+    const stages: DecisionStage[] = (payments.data ?? [])
+      .filter((p) => p.agreement.status === 'ACTIVE')
+      .flatMap((p) =>
+        p.milestones.map((m) => ({
+          id: m.milestone.id,
+          title: m.milestone.title,
+          amount: Number(m.milestone.amount),
+          currency: p.agreement.currency,
+          due_date: m.milestone.due_date,
+          status: m.milestone.status,
+          conditions: m.conditions.map((c) => ({ type: c.type, id: c.id })),
+        })),
+      )
+    const p = project.data
+    const impactOf = (changeOrderId: string | null | undefined) => {
+      if (!changeOrderId || !wps.data || !cos.data) return null
+      try {
+        return simulateDecision({
+          workPackages: wps.data,
+          dependencies: deps.data ?? [],
+          changeOrders: cos.data,
+          defects: defects.data ?? [],
+          today,
+          changeOrderId,
+          plannedDelivery: p?.planned_delivery ?? null,
+          budget: p ? { locked: p.budget_locked ?? null, contingency: p.budget_contingency ?? null } : undefined,
+          stages,
+        })
+      } catch (err) {
+        // A simulation is advice: a bad row must not take the approval page down.
+        console.error('decision simulation failed', err)
+        return null
+      }
+    }
+    return {
+      impactOf,
+      isLoading: project.isLoading || wps.isLoading || deps.isLoading || cos.isLoading || defects.isLoading,
+    }
+  }, [
+    project.data, project.isLoading, wps.data, wps.isLoading, deps.data, deps.isLoading,
+    cos.data, cos.isLoading, defects.data, defects.isLoading, payments.data, today,
   ])
 }

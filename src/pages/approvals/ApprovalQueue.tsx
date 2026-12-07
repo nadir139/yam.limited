@@ -18,6 +18,8 @@ import {
 } from '@/components/ui/dialog'
 import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from '@/components/ui/table'
 import { useApprovals, useChangeOrders, useDecideApproval, usePermissions } from '@/lib/query-hooks'
+import { useDecisionImpact } from '@/lib/use-schedule'
+import { DecisionImpactDetail, DecisionImpactSummary } from '@/components/approvals/DecisionImpact'
 
 const TIER_STYLES: Record<string, { bg: string; text: string; label: string }> = {
   TIER_1: { bg: 'hsl(158 64% 40% / 0.15)', text: 'hsl(var(--success))', label: 'Tier 1 (<€10k)' },
@@ -47,6 +49,8 @@ export default function ApprovalQueue() {
   const updateApproval = useDecideApproval()
   const { can, role } = usePermissions()
   const mayDecide = can('action_decide_approval')
+  // Deciders are the owner's side, who may read payment stages; others see no stages.
+  const { impactOf } = useDecisionImpact(mayDecide)
 
   const [dialogOpen, setDialogOpen] = useState(false)
   const [dialogAction, setDialogAction] = useState<'APPROVED' | 'REJECTED'>('APPROVED')
@@ -190,6 +194,8 @@ export default function ApprovalQueue() {
                     {approval.deadline && <DeadlineDisplay deadline={approval.deadline} />}
                   </div>
 
+                  <DecisionImpactSummary impact={impactOf(approval.change_order_id)} />
+
                   {!mayDecide ? (
                     <p className="text-xs" style={{ color: 'hsl(var(--muted-foreground))' }}>
                       Decisions on this queue are the owner's and the owner's rep's.
@@ -290,6 +296,7 @@ export default function ApprovalQueue() {
               <p className="text-sm mb-4" style={{ color: 'hsl(var(--muted-foreground))' }}>
                 {getApproval(dialogApprovalId)?.title}
               </p>
+              <DecisionImpactDetail impact={impactOf(getApproval(dialogApprovalId)?.change_order_id)} />
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="notes">Notes (optional)</Label>
                 <Textarea

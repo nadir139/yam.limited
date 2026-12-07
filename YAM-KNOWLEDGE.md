@@ -1,7 +1,7 @@
 # YAM — Maritime Intelligence Platform
 ## Knowledge Base · Session Log · Development Roadmap
 
-> Last updated: 20 November 2026 (sections 50–59)  
+> Last updated: 7 December 2026 (sections 50–60)  
 > Primary repo: `nadir139/yam.limited` (deployed by Vercel from `main`; GitHub Pages is being retired -- see section 12)  
 > Live URL: `yam.limited`  
 > App URL: `yam.limited/app/dashboard`  
@@ -2872,3 +2872,45 @@ Known limits:
   removed with the sandbox. To block it, add `and not public.is_demo_user()` to
   the `auth_upload` policy in the dashboard (Storage → Policies).
 - Expired sandboxes are purged when the next visitor arrives, not on a timer.
+
+## 60. Simulate before you approve (Dec 2026)
+
+An owner deciding a change order sees the project either way before they
+decide. `simulateDecision()` in `supabase/functions/agent/schedule.ts` (the one
+engine; the app re-exports it) runs `computeSchedule` twice: once with the
+change order's days counted as approved, once without it. Every other change
+order is left as the plan already counts it, so the difference is this
+decision alone. It returns:
+
+- the forecast finish either way, the delta, days past `planned_delivery`, and
+  whether the change order's work package is on the critical path;
+- the packages whose forecast end moves (with days and critical flag);
+- payment stages (ACTIVE agreements) whose WORK_PACKAGE_COMPLETE conditions
+  can only be met later, flagged when approving makes them miss their due date;
+- the contingency left if every approved change order and this one are paid
+  from it (`budget_contingency − approved so far − this`). That is an
+  assumption, stated on screen.
+
+A change order not linked to a work package (no NCR, or an NCR with no
+package) is reported as "not placed on the plan", never guessed.
+`describeDecision()` turns the result into sentences.
+
+Where it shows:
+
+- `/app/approvals`: an "If approved:" line on each pending card and the full
+  "What this decision does" panel in the approve/reject dialog
+  (`src/components/approvals/DecisionImpact.tsx`, hook `useDecisionImpact` in
+  `use-schedule.ts`). Payment stages only for people who may decide.
+- Agent tool `simulate_decision` (change order number, UUID or approval
+  number). Runs as the user, so payment stages only reach those who may read
+  payments. The schedule card is drawn under the reply.
+- agent-watch: notes on CHANGE_ORDER_CREATED and APPROVAL_REQUESTED quote the
+  simulation (no payment stages: those notes go to everyone).
+
+Verified: Deno tests (critical package moves finish, successors and a stage;
+float absorbs a non-critical change; unplaced change order). On the live
+"5-Year Survey 2026" data the engine reports contingency correctly and no
+movement (the project is long past delivery, so every open package is
+already forecast at today). Browser check against a mocked backend:
+finish 15 → 24 Mar (+9 d, 4 d late), two critical packages moved, the
+"Hull and paint complete" stage made late, contingency −€8,000.

@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
 import Anthropic from "npm:@anthropic-ai/sdk";
+import { describeDecision, simulateDecision } from "../agent/schedule.ts";
 
 // agent-watch: the agent speaking first (migration 046).
 //
@@ -133,6 +134,42 @@ const describeProject = (p: NonNullable<Awaited<ReturnType<typeof projectHeader>
   `Project "${p.name}"${p.vessel?.name ? ` on ${p.vessel.name}` : ""}, a ${p.project_type.replace(/_/g, " ").toLowerCase()} ` +
   `in the ${p.phase.replace(/_/g, " ").toLowerCase()} phase${p.yard_name ? ` at ${[p.yard_name, p.yard_location].filter(Boolean).join(", ")}` : ""}.`;
 
+/**
+ * "Simulate before you approve", for the note: what deciding this change order
+ * does to the finish and the contingency, from the engine the chart uses.
+ * No payment stages: event notes go to every member, stages only to MONEY.
+ */
+async function decisionFacts(projectId: string, changeOrderId: string): Promise<string[]> {
+  try {
+    const [wps, deps, cos, defects, proj] = await Promise.all([
+      db.from("work_packages")
+        .select("id, wp_number, title, discipline, status, planned_start, planned_end, actual_start, actual_end, baseline_start, baseline_end")
+        .eq("project_id", projectId),
+      db.from("work_package_dependencies").select("predecessor_id, successor_id, kind, lag_days")
+        .eq("project_id", projectId).is("removed_at", null),
+      db.from("change_orders").select("id, co_number, title, status, cost_delta, schedule_delta_days, defect_record_id")
+        .eq("project_id", projectId),
+      db.from("defect_records").select("id, work_package_id").eq("project_id", projectId),
+      db.from("projects").select("planned_delivery, budget_locked, budget_contingency").eq("id", projectId).maybeSingle(),
+    ]);
+    const impact = simulateDecision({
+      workPackages: wps.data ?? [],
+      dependencies: deps.data ?? [],
+      changeOrders: cos.data ?? [],
+      defects: defects.data ?? [],
+      today: today(),
+      changeOrderId,
+      plannedDelivery: proj.data?.planned_delivery ?? null,
+      budget: proj.data ? { locked: proj.data.budget_locked, contingency: proj.data.budget_contingency } : undefined,
+    });
+    return impact ? ["Simulated with the project's schedule:", ...describeDecision(impact)] : [];
+  } catch (err) {
+    // The note is still worth writing without the simulation.
+    console.error("decision simulation failed", err);
+    return [];
+  }
+}
+
 // ─── Event notes ───────────────────────────────────────────────────────────────
 
 async function onEvent(eventId: string) {
@@ -194,6 +231,7 @@ async function onEvent(eventId: string) {
           facts.push(`Raised from NCR ${d.ncr_number} "${d.title}" (${d.severity}).`);
         }
       }
+      if (c.status === "DRAFT" || c.status === "PENDING_APPROVAL") facts.push(...await decisionFacts(ev.project_id, c.id));
       break;
     }
     case "OWNER_APPROVAL": {
@@ -210,6 +248,7 @@ async function onEvent(eventId: string) {
         if (c) {
           add("CHANGE_ORDER", c.id, c.co_number, c.title);
           facts.push(`For change order ${c.co_number} "${c.title}"${c.schedule_delta_days ? `, ${c.schedule_delta_days} days on the schedule` : ""}.`);
+          if (a.status === "PENDING") facts.push(...await decisionFacts(ev.project_id, c.id));
         }
       }
       break;
@@ -263,7 +302,8 @@ async function onEvent(eventId: string) {
     `${describeProject(project)}\n\nJust now ${ev.triggered_by_name ?? "someone"} recorded: ${ev.event_type.replace(/_/g, " ").toLowerCase()}.\n\n` +
       facts.join("\n") +
       `\n\nWrite a note for the team. title: what happened, starting with the record number. ` +
-      `body: one to three sentences on why it matters and what it touches (work, cost, schedule, class, who must act). ` +
+      `body: one to three sentences on why it matters and what it touches (work, cost, schedule, class, who must act); ` +
+        `when a simulation is given, say what approving does to the finish and the contingency, in its numbers. ` +
       `suggestion: the most useful next question to ask you about it.`,
     "low",
   );
