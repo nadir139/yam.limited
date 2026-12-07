@@ -1,5 +1,5 @@
 // Run with: deno test supabase/functions/agent/schedule_test.ts
-import { computeSchedule, fromDay } from "./schedule.ts";
+import { computeSchedule, describeDecision, fromDay, simulateDecision } from "./schedule.ts";
 const wp = (id: string, ps: string | null, pe: string | null, extra: Record<string, unknown> = {}) => ({
   id, wp_number: id, title: id, discipline: "RIGGING", status: "DRAFT",
   planned_start: ps, planned_end: pe, actual_start: null, actual_end: null,
@@ -106,4 +106,59 @@ Deno.test("a drop stores the plan that puts the bar where it was dropped", async
   });
   eq([d(moved.byId.L.forecastStart!), d(moved.byId.L.forecastEnd!)], ["2026-10-15", "2026-10-19"], "L lands on the drop");
   eq([d(moved.byId.C.forecastStart!), d(moved.byId.C.forecastEnd!)], ["2026-10-22", "2026-10-29"], "C lands on the drop");
+});
+
+// ─── simulateDecision ──────────────────────────────────────────────────────
+
+const co = (id: string, extra: Record<string, unknown> = {}) => ({
+  id, co_number: id, status: "PENDING_APPROVAL", cost_delta: 10000, schedule_delta_days: 5, defect_record_id: "D1", ...extra,
+});
+
+Deno.test("decision on a critical package moves the finish, successors and a stage", () => {
+  const d = simulateDecision({
+    today: "2026-10-01",
+    workPackages: [wp("A", "2026-10-10", "2026-10-14"), wp("B", "2026-10-15", "2026-10-19"), wp("C", "2026-10-10", "2026-10-11")],
+    dependencies: [{ predecessor_id: "A", successor_id: "B", kind: "FS", lag_days: 0 }],
+    changeOrders: [co("CO-1"), co("CO-0", { status: "APPROVED", cost_delta: 30000, defect_record_id: null })],
+    defects: [{ id: "D1", work_package_id: "A" }],
+    changeOrderId: "CO-1",
+    plannedDelivery: "2026-10-20",
+    budget: { locked: 500000, contingency: 50000 },
+    stages: [{ id: "S1", title: "Hull done", amount: 20000, due_date: "2026-10-21", status: "PENDING", conditions: [{ type: "WORK_PACKAGE_COMPLETE", id: "B" }] }],
+  })!;
+  eq(d.placed, true, "placed");
+  eq([fromDay(d.finishIfRejected!), fromDay(d.finishIfApproved!), d.finishDeltaDays], ["2026-10-19", "2026-10-24", 5], "finish");
+  eq([d.lateIfRejected, d.lateIfApproved, d.onCriticalPath], [0, 4, true], "late + critical");
+  eq(d.moved.map((m) => [m.wpNumber, m.days]), [["A", 5], ["B", 5]], "moved");
+  eq([d.stages.length, d.stages[0].missesDueDate], [1, true], "stage misses due date");
+  eq([d.budget.approvedSoFar, d.budget.contingencyLeftIfApproved], [30000, 10000], "contingency");
+  const text = describeDecision(d).join(" ");
+  if (!text.includes("+5 days") || !text.includes("Hull done")) throw new Error(text);
+});
+
+Deno.test("float absorbs a change on a non-critical package", () => {
+  const d = simulateDecision({
+    today: "2026-10-01",
+    workPackages: [wp("A", "2026-10-10", "2026-10-30"), wp("C", "2026-10-10", "2026-10-11")],
+    dependencies: [],
+    changeOrders: [co("CO-1", { schedule_delta_days: 3 })],
+    defects: [{ id: "D1", work_package_id: "C" }],
+    changeOrderId: "CO-1",
+  })!;
+  eq([d.finishDeltaDays, d.onCriticalPath, d.moved.length, d.lateIfApproved], [0, false, 1, null], "absorbed");
+  if (!describeDecision(d).some((l) => l.startsWith("Float absorbs"))) throw new Error("no float sentence");
+});
+
+Deno.test("a change order with no work package is not placed; unknown id is null", () => {
+  const input = {
+    today: "2026-10-01",
+    workPackages: [wp("A", "2026-10-10", "2026-10-14")],
+    dependencies: [],
+    changeOrders: [co("CO-1", { defect_record_id: null })],
+    defects: [],
+  };
+  const d = simulateDecision({ ...input, changeOrderId: "CO-1" })!;
+  eq([d.placed, d.finishDeltaDays, d.moved.length], [false, 0, 0], "not placed");
+  if (!describeDecision(d).some((l) => l.includes("not tied to a work package"))) throw new Error("no unplaced sentence");
+  eq(simulateDecision({ ...input, changeOrderId: "nope" }), null, "unknown");
 });

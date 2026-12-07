@@ -17,6 +17,7 @@ import { MAX_PROMPT_CHARS, isAction, prettyTool, type ObjectRef } from '@/compon
 /** Reading or changing any of these puts the schedule under the reply. */
 const SCHEDULE_TOOLS = new Set([
   'get_schedule',
+  'simulate_decision',
   'action_reschedule_work_package',
   'action_link_work_packages',
   'action_unlink_work_packages',

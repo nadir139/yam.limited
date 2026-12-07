@@ -1,7 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
 import Anthropic from "npm:@anthropic-ai/sdk";
-import { computeSchedule, delaysFromChangeOrders, fromDay } from "./schedule.ts";
+import { computeSchedule, delaysFromChangeOrders, describeDecision, fromDay, simulateDecision, type DecisionStage } from "./schedule.ts";
 
 // The world-model agent.
 //
@@ -187,6 +187,18 @@ function buildTools(
       input_schema: { type: "object", properties: {}, required: [] },
     },
     {
+      name: "simulate_decision",
+      description:
+        "What approving a change order would do, before anyone decides: the forecast finish approved vs rejected, the work packages that move, days past the planned delivery, whether it is on the critical path, payment stages whose conditions could no longer be met by their due date (only for people who may read payments), and what is left of the contingency. Uses the same engine as get_schedule. Call it whenever someone asks what a change order or a pending approval means for the dates or the money, or before recommending a decision. Changes nothing.",
+      input_schema: {
+        type: "object",
+        properties: {
+          change_order: { type: "string", description: "The change order's number (CO-2026-003) or UUID; or an approval's number (APPR-...) to simulate its change order" },
+        },
+        required: ["change_order"],
+      },
+    },
+    {
       name: "get_parts",
       description:
         "The asset's parts tree: every system, assembly and component recorded for this vessel (or building), with its path (Deck > Winches > Port primary), category, location, make, model and serial number, and which of this project's work packages, NCRs, inspections, change orders and documents are linked to it. Parts belong to the vessel, so the tree carries over between projects. Each part also carries its kind, the designation the drawings use for it (e.g. 11.1Q21), the space it sits in and whether it is safety-critical. Pass part_id to get one part's whole record instead: everything ever linked to it on every project you can read, where it is drawn, and what it is connected to -- upstream (what powers, protects, controls or feeds it) and downstream (everything that depends on it, followed through the connections). Call this before recording parts (to find the right parent and avoid duplicates), before answering what has been done to a physical thing, and for any 'what stops if this fails / what feeds this' question.",
@@ -332,7 +344,7 @@ The action_* tools are the only way to change anything. They run with ${actorNam
 Several actions cascade. Raising a HIGH or CRITICAL defect that carries a cost impact automatically raises the Change Order and the Owner Approval it requires. Deciding an approval propagates that decision to the Change Order it gates. Say in one line what else moved -- an approval now waiting on someone is the thing they need to know.
 
 ## Plan in time
-The schedule is part of the world model. Call get_schedule before answering anything about dates, delays, order of work or "what if", and answer from its forecast, not from planned dates: the forecast already counts late starts, dependencies and change-order delays. When asked to plan or re-plan, set dates with action_reschedule_work_package and the order of work with action_link_work_packages (FS: after it finishes; SS: starting together), then call get_schedule again and say where the finish lands and what is on the critical path. Work already under way keeps its actual start: to give it more or fewer days, move only its planned end, and quote its finish from get_schedule's forecast. If you have to assume a duration, give it in your one line of assumptions. Never set a baseline unless someone says the plan is agreed. The interface draws the schedule under your reply whenever you read or change it, so describe what moved rather than listing every date.
+The schedule is part of the world model. Call get_schedule before answering anything about dates, delays, order of work or "what if", and answer from its forecast, not from planned dates: the forecast already counts late starts, dependencies and change-order delays. When asked to plan or re-plan, set dates with action_reschedule_work_package and the order of work with action_link_work_packages (FS: after it finishes; SS: starting together), then call get_schedule again and say where the finish lands and what is on the critical path. Work already under way keeps its actual start: to give it more or fewer days, move only its planned end, and quote its finish from get_schedule's forecast. If you have to assume a duration, give it in your one line of assumptions. Never set a baseline unless someone says the plan is agreed. Before saying what a change order or a pending approval does to the dates or the money, or before recommending how to decide one, call simulate_decision and answer from it: the finish either way, what moves, the payment stages it endangers and the contingency left. The decision itself stays with the owner's side. The interface draws the schedule under your reply whenever you read or change it, so describe what moved rather than listing every date.
 
 ## The asset's parts
 The model is of a physical thing, so the things work is done to are recorded too: a tree of systems and components (Deck > Winches > Port primary winch) that belongs to the vessel and outlives this project. Call get_parts before recording parts, and before answering what has been done to a physical thing -- get_parts with a part_id returns its record across every project. When a work package, NCR or inspection concerns a specific component, link it with action_link_part, recording the part first with action_create_part if it is not in the tree; place it under the right parent rather than at the top level, creating the system above it if needed. action_create_part returns the existing part when one of that name already sits under that parent, so it is safe to call for each item. When someone tells you a make, model or serial number, record it on the part.
@@ -787,6 +799,86 @@ Deno.serve(async (req: Request) => {
             .filter((d) => d.successor_id === it.id)
             .map((d) => ({ wp_number: numberOf(d.predecessor_id), kind: d.kind, lag_days: d.lag_days })),
         })),
+      };
+    }
+
+    if (name === "simulate_decision") {
+      const ref = String(input.change_order ?? "").trim();
+      if (!ref) return { error: "change_order is required" };
+      const [wpRes, depRes, coRes, defectRes, apprRes, projRes] = await Promise.all([
+        supabase
+          .from("work_packages")
+          .select("id, wp_number, title, discipline, status, planned_start, planned_end, actual_start, actual_end, baseline_start, baseline_end")
+          .eq("project_id", projectId),
+        supabase
+          .from("work_package_dependencies")
+          .select("predecessor_id, successor_id, kind, lag_days")
+          .eq("project_id", projectId)
+          .is("removed_at", null),
+        supabase
+          .from("change_orders")
+          .select("id, co_number, title, status, cost_delta, schedule_delta_days, defect_record_id")
+          .eq("project_id", projectId),
+        supabase.from("defect_records").select("id, work_package_id").eq("project_id", projectId),
+        supabase.from("owner_approvals").select("approval_number, change_order_id").eq("project_id", projectId),
+        supabase.from("projects").select("planned_delivery, budget_locked, budget_contingency").eq("id", projectId).maybeSingle(),
+      ]);
+      const failed = wpRes.error ?? depRes.error ?? coRes.error ?? defectRes.error ?? apprRes.error ?? projRes.error;
+      if (failed) return { error: failed.message };
+
+      const cos = coRes.data ?? [];
+      const viaApproval = (apprRes.data ?? []).find((a) => a.approval_number === ref)?.change_order_id;
+      const co = cos.find((c) => c.id === ref || c.co_number === ref || c.id === viaApproval);
+      if (!co) return { error: `No change order ${ref} on this project` };
+
+      // Payment stages only for those who may read them: payment_status refuses
+      // everyone else, and a refusal here just means no stages in the answer.
+      let stages: DecisionStage[] = [];
+      const { data: pay, error: payErr } = await supabase.rpc("payment_status", { p_project_id: projectId });
+      if (!payErr && Array.isArray(pay)) {
+        type View = {
+          agreement: { status: string; currency: string };
+          milestones: Array<{ milestone: { id: string; title: string; amount: number; due_date: string | null; status: string }; conditions: Array<{ type: string; id?: string }> }>;
+        };
+        stages = (pay as View[]).filter((p) => p.agreement.status === "ACTIVE").flatMap((p) =>
+          p.milestones.map((m) => ({
+            id: m.milestone.id, title: m.milestone.title, amount: Number(m.milestone.amount),
+            currency: p.agreement.currency, due_date: m.milestone.due_date, status: m.milestone.status,
+            conditions: m.conditions.map((c) => ({ type: c.type, id: c.id })),
+          }))
+        );
+      }
+
+      index.harvest("work_packages", wpRes.data ?? []);
+      const p = projRes.data;
+      const impact = simulateDecision({
+        workPackages: wpRes.data ?? [],
+        dependencies: depRes.data ?? [],
+        changeOrders: cos,
+        defects: defectRes.data ?? [],
+        today: new Date().toISOString().slice(0, 10),
+        changeOrderId: co.id,
+        plannedDelivery: p?.planned_delivery ?? null,
+        budget: p ? { locked: p.budget_locked, contingency: p.budget_contingency } : undefined,
+        stages,
+      });
+      if (!impact) return { error: `Could not simulate ${ref}` };
+      const day = (d: number | null) => (d === null ? null : fromDay(d));
+      return {
+        change_order: co.co_number,
+        status: co.status,
+        summary: describeDecision(impact),
+        finish_if_rejected: day(impact.finishIfRejected),
+        finish_if_approved: day(impact.finishIfApproved),
+        finish_delta_days: impact.finishDeltaDays,
+        planned_delivery: day(impact.plannedDelivery),
+        days_late_if_approved: impact.lateIfApproved,
+        days_late_if_rejected: impact.lateIfRejected,
+        on_critical_path: impact.onCriticalPath,
+        placed_on_plan: impact.placed,
+        moved: impact.moved.map((m) => ({ wp_number: m.wpNumber, end_if_rejected: day(m.endIfRejected), end_if_approved: day(m.endIfApproved), days: m.days, critical: m.critical })),
+        payment_stages: impact.stages.map((s) => ({ title: s.title, amount: s.amount, currency: s.currency, due: day(s.dueDate), ready_if_approved: day(s.readyIfApproved), misses_due_date: s.missesDueDate })),
+        budget: impact.budget,
       };
     }
 

@@ -398,3 +398,246 @@ export function planForDrop(it: ScheduleItem, mode: DragMode, delta: number, tod
   }
   return { start: s, end: Math.max(s, e - delay), adjusted }
 }
+
+// ─── What a decision does, before it is taken ──────────────────────────────
+//
+// "Simulate before you approve." An owner deciding a change order sees the
+// project as it would be either way: the finish, the packages that move, the
+// payment stages whose conditions can no longer be met by their due date, and
+// what is left of the contingency. Both scenarios run through computeSchedule
+// above, so the numbers are the chart's numbers.
+//
+// Every other change order stays as the plan already counts it (a pending one
+// counts, flagged), so the difference between the two scenarios is this
+// decision and nothing else.
+
+export interface DecisionChangeOrder {
+  id: string
+  co_number: string
+  title?: string | null
+  status: string
+  cost_delta: number | null
+  schedule_delta_days: number | null
+  defect_record_id: string | null
+}
+
+/** A payment stage, reduced to what the simulation reads. */
+export interface DecisionStage {
+  id: string
+  title: string
+  amount: number
+  currency?: string
+  due_date: string | null
+  status: string
+  /** As stored on the stage (migration 042); only WORK_PACKAGE_COMPLETE is placed in time. */
+  conditions: Array<{ type: string; id?: string }>
+}
+
+export interface DecisionMove {
+  id: string
+  wpNumber: string
+  title: string
+  endIfRejected: number | null
+  endIfApproved: number | null
+  days: number
+  critical: boolean
+}
+
+export interface DecisionStageImpact {
+  id: string
+  title: string
+  amount: number
+  currency: string
+  dueDate: number | null
+  /** The day its last work-package condition can be met, in each scenario. */
+  readyIfRejected: number | null
+  readyIfApproved: number | null
+  /** Approving makes its conditions impossible to meet by its due date. */
+  missesDueDate: boolean
+}
+
+export interface DecisionImpact {
+  changeOrderId: string
+  coNumber: string
+  costDelta: number
+  scheduleDeltaDays: number
+  /** Where the days land: the work package of the NCR that raised it. */
+  workPackageId: string | null
+  /** False when the days cannot be placed on the plan (no NCR or no package). */
+  placed: boolean
+  finishIfApproved: number | null
+  finishIfRejected: number | null
+  /** How far approving moves the project finish. 0 when float absorbs it. */
+  finishDeltaDays: number | null
+  plannedDelivery: number | null
+  /** Days past planned delivery (0 when on time, null with no delivery date). */
+  lateIfApproved: number | null
+  lateIfRejected: number | null
+  onCriticalPath: boolean
+  moved: DecisionMove[]
+  stages: DecisionStageImpact[]
+  budget: {
+    locked: number | null
+    contingency: number | null
+    /** Change orders already approved or implemented. */
+    approvedSoFar: number
+    /** Contingency left if every approved change order, and this one, is paid from it. */
+    contingencyLeftIfApproved: number | null
+  }
+}
+
+const APPROVED_CO = new Set(['APPROVED', 'IMPLEMENTED'])
+
+export function simulateDecision(input: {
+  workPackages: ScheduleWorkPackage[]
+  dependencies: ScheduleDependency[]
+  changeOrders: DecisionChangeOrder[]
+  defects: Array<{ id: string; work_package_id: string | null }>
+  today: string
+  changeOrderId: string
+  plannedDelivery?: string | null
+  budget?: { locked: number | null; contingency: number | null }
+  stages?: DecisionStage[]
+}): DecisionImpact | null {
+  const co = input.changeOrders.find((c) => c.id === input.changeOrderId)
+  if (!co) return null
+
+  const others = input.changeOrders.filter((c) => c.id !== co.id)
+  const base = delaysFromChangeOrders(others, input.defects)
+  // Approving: this change order's days count as decided.
+  const mine = delaysFromChangeOrders([{ ...co, status: 'APPROVED' }], input.defects)
+  const run = (delays: ScheduleDelay[]) =>
+    computeSchedule({ workPackages: input.workPackages, dependencies: input.dependencies, delays, today: input.today })
+  const rejected = run(base)
+  const approved = run([...base, ...mine])
+
+  const moved: DecisionMove[] = []
+  for (const a of approved.items) {
+    const r = rejected.byId[a.id]
+    if (!r || a.forecastEnd === null || r.forecastEnd === null || a.forecastEnd === r.forecastEnd) continue
+    moved.push({
+      id: a.id,
+      wpNumber: a.wpNumber,
+      title: a.title,
+      endIfRejected: r.forecastEnd,
+      endIfApproved: a.forecastEnd,
+      days: a.forecastEnd - r.forecastEnd,
+      critical: a.critical,
+    })
+  }
+  moved.sort((x, y) => y.days - x.days || x.wpNumber.localeCompare(y.wpNumber))
+
+  const delivery = toDay(input.plannedDelivery)
+  const late = (finish: number | null) =>
+    delivery === null || finish === null ? null : Math.max(0, finish - delivery)
+
+  const readyDay = (s: ScheduleResult, stage: DecisionStage): number | null => {
+    let ready: number | null = null
+    for (const c of stage.conditions) {
+      if (c.type !== 'WORK_PACKAGE_COMPLETE' || !c.id) continue
+      const end = s.byId[c.id]?.forecastEnd ?? null
+      if (end !== null) ready = ready === null ? end : Math.max(ready, end)
+    }
+    return ready
+  }
+  const stages: DecisionStageImpact[] = []
+  for (const st of input.stages ?? []) {
+    if (st.status === 'PAID' || st.status === 'CANCELLED') continue
+    const readyIfRejected = readyDay(rejected, st)
+    const readyIfApproved = readyDay(approved, st)
+    if (readyIfApproved === null || readyIfApproved === readyIfRejected) continue
+    const due = toDay(st.due_date)
+    stages.push({
+      id: st.id,
+      title: st.title,
+      amount: st.amount,
+      currency: st.currency ?? 'EUR',
+      dueDate: due,
+      readyIfRejected,
+      readyIfApproved,
+      missesDueDate: due !== null && readyIfApproved > due && (readyIfRejected === null || readyIfRejected <= due),
+    })
+  }
+
+  const approvedSoFar = others
+    .filter((c) => APPROVED_CO.has(c.status))
+    .reduce((sum, c) => sum + (Number(c.cost_delta) || 0), 0)
+  const contingency = input.budget?.contingency ?? null
+  const cost = Number(co.cost_delta) || 0
+  const wpId = mine[0]?.work_package_id ?? null
+
+  return {
+    changeOrderId: co.id,
+    coNumber: co.co_number,
+    costDelta: cost,
+    scheduleDeltaDays: co.schedule_delta_days ?? 0,
+    workPackageId: wpId,
+    placed: mine.length > 0,
+    finishIfApproved: approved.forecastFinish,
+    finishIfRejected: rejected.forecastFinish,
+    finishDeltaDays:
+      approved.forecastFinish !== null && rejected.forecastFinish !== null
+        ? approved.forecastFinish - rejected.forecastFinish
+        : null,
+    plannedDelivery: delivery,
+    lateIfApproved: late(approved.forecastFinish),
+    lateIfRejected: late(rejected.forecastFinish),
+    onCriticalPath: wpId !== null && Boolean(approved.byId[wpId]?.critical),
+    moved,
+    stages,
+    budget: {
+      locked: input.budget?.locked ?? null,
+      contingency,
+      approvedSoFar,
+      contingencyLeftIfApproved: contingency === null ? null : contingency - approvedSoFar - cost,
+    },
+  }
+}
+
+/** The impact as plain sentences, for the agent's prompt and for tests. */
+export function describeDecision(d: DecisionImpact): string[] {
+  const out: string[] = []
+  const eur = (n: number) => `€${Math.round(n).toLocaleString('en-GB')}`
+  out.push(
+    `Deciding ${d.coNumber}: ${d.costDelta ? eur(d.costDelta) : 'no cost'}` +
+      `${d.scheduleDeltaDays ? `, ${d.scheduleDeltaDays} days of work` : ''}.`,
+  )
+  if (!d.placed) {
+    if (d.scheduleDeltaDays) {
+      out.push(`Its ${d.scheduleDeltaDays} days are not tied to a work package, so the plan cannot place them.`)
+    }
+  } else if (d.finishDeltaDays === 0) {
+    out.push('Float absorbs it: approving does not move the project finish.')
+  } else if (d.finishDeltaDays !== null && d.finishIfApproved !== null && d.finishIfRejected !== null) {
+    out.push(
+      `Approving moves the forecast finish from ${fromDay(d.finishIfRejected)} to ${fromDay(d.finishIfApproved)} ` +
+        `(+${d.finishDeltaDays} days)${d.onCriticalPath ? '; its work package is on the critical path' : ''}.`,
+    )
+  }
+  if (d.plannedDelivery !== null && d.lateIfApproved !== null) {
+    if (d.lateIfApproved > 0 && !d.lateIfRejected) {
+      out.push(`Approved, the project finishes ${d.lateIfApproved} days after the planned delivery of ${fromDay(d.plannedDelivery)}; rejected, it is on time.`)
+    } else if (d.lateIfApproved > 0) {
+      out.push(`Either way it is late against the planned delivery of ${fromDay(d.plannedDelivery)}: ${d.lateIfRejected} days rejected, ${d.lateIfApproved} approved.`)
+    }
+  }
+  for (const m of d.moved.slice(0, 6)) {
+    out.push(`${m.wpNumber} "${m.title}" would end ${fromDay(m.endIfApproved!)} instead of ${fromDay(m.endIfRejected!)} (+${m.days}).`)
+  }
+  if (d.moved.length > 6) out.push(`${d.moved.length - 6} more packages move.`)
+  for (const s of d.stages) {
+    out.push(
+      `Payment stage "${s.title}" (${s.amount.toLocaleString('en-GB')} ${s.currency}) can be met from ${fromDay(s.readyIfApproved!)}` +
+        (s.dueDate !== null ? `; it is due ${fromDay(s.dueDate)}${s.missesDueDate ? ', which approving makes impossible' : ''}` : '') +
+        '.',
+    )
+  }
+  if (d.budget.contingencyLeftIfApproved !== null) {
+    out.push(
+      `Contingency ${eur(d.budget.contingency!)}; approved change orders so far ${eur(d.budget.approvedSoFar)}; ` +
+        `left after this one ${eur(d.budget.contingencyLeftIfApproved)}` +
+        `${d.budget.contingencyLeftIfApproved < 0 ? ' (over the contingency)' : ''}.`,
+    )
+  }
+  return out
+}
