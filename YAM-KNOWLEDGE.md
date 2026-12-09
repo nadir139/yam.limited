@@ -1,7 +1,7 @@
 # YAM — Maritime Intelligence Platform
 ## Knowledge Base · Session Log · Development Roadmap
 
-> Last updated: 7 December 2026 (sections 50–62)  
+> Last updated: 9 December 2026 (sections 50–63)  
 > Primary repo: `nadir139/yam.limited` (deployed by Vercel from `main`; GitHub Pages is being retired -- see section 12)  
 > Live URL: `yam.limited`  
 > App URL: `yam.limited/app/dashboard`  
@@ -2989,3 +2989,22 @@ project "Villa Aquila · In use"). Aircraft stay hidden.
   only).
 - The simulation (§60) and the schedule watch (§61) do not depend on the
   asset kind, so they work on a building project as they do on a refit.
+
+## 63. The demo works for more than one visitor (migration 051)
+
+- **Bug:** `demo_create_sandbox` (migration 049) gave every sandbox vessel the
+  same `hull_id` `'DEMO-32-0001'`. `hull_id` is unique, so the second visitor's
+  sandbox failed with a duplicate key and `demo-session` returned 503 until the
+  first sandbox expired (24 h). In practice the demo worked once a day.
+- **Fix (migration 051, applied live):** the hull id is derived from the
+  vessel's uuid (`'DEMO-' || first 8 hex chars`). The migration patches the
+  function body in place and refuses to run unless the old literal occurs
+  exactly once. Verified: two sandboxes coexist; purge still works.
+- **Client:** the server refuses 16 actions for demo users (`require_permission`
+  and `assert_not_demo`, migration 049), but the app still showed their buttons,
+  so a visitor clicked and got an error. `src/lib/demo.ts` holds the same list
+  (`DEMO_BLOCKED_ACTIONS`); `usePermissions().can()` now returns false for them
+  when `user.isDemo`. Pages with role-only gates (ProjectOverview logbook /
+  tech-log / in-use, Payments "ask for release") check `demoBlocks()` too, and
+  Finance shows an explanatory card in the demo instead of an empty ledger.
+- **Keep in step:** a new demo-blocked action needs adding in both places.
