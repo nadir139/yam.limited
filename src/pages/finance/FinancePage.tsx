@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { format, parseISO } from 'date-fns'
 import { FileUp, Lock, Paperclip, Plus, X } from 'lucide-react'
+import { useAuth } from '@/contexts/AuthContext'
 import { toast } from 'sonner'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -55,6 +56,7 @@ type ObjectOption = { type: string; id: string; label: string }
 
 export default function FinancePage() {
   const { data: project } = useProject()
+  const { user } = useAuth()
   const { data: role = null, isLoading: roleLoading } = useMyRole()
   const allowed = role !== null && FINANCE_ROLES.includes(role)
   const { data: ledger, isLoading } = useFinanceLedger(allowed)
@@ -69,6 +71,23 @@ export default function FinancePage() {
   const objects = useObjectOptions(year)
 
   if (roleLoading) return null
+  if (user?.isDemo) {
+    return (
+      <Card>
+        <CardContent className="flex items-start gap-3 p-6 text-sm">
+          <Lock size={18} className="mt-0.5 shrink-0" style={muted} />
+          <div className="flex flex-col gap-1">
+            <span className="font-medium">Finance is not part of the demo.</span>
+            <span style={muted}>
+              On your own {ASSET_NOUN[assetKindOf(project)]}, the owner's bank statements are imported here and each
+              payment is put against what it paid for: a work package, a change order, an NCR, a part. Only the owner,
+              the owner's rep and the captain see it.
+            </span>
+          </div>
+        </CardContent>
+      </Card>
+    )
+  }
   if (!allowed) {
     return (
       <Card>

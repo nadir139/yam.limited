@@ -27,6 +27,8 @@ import {
   useYardDays,
 } from '@/lib/query-hooks'
 import { useActiveProject } from '@/contexts/ProjectContext'
+import { useAuth } from '@/contexts/AuthContext'
+import { demoBlocks } from '@/lib/demo'
 import { assetKindOf } from '@/lib/asset'
 
 /** A measurement with its unit, or a dash when nobody has recorded it. */
@@ -56,6 +58,7 @@ export default function ProjectOverview() {
   const { data: documents = [], isLoading: docsLoading } = useDocuments()
   const { data: team = [], isLoading: teamLoading } = useTeam()
   const { data: role = null } = useMyRole()
+  const { user } = useAuth()
   const { projects, setActiveProjectId } = useActiveProject()
   const openLogbook = useOpenLogbook()
   const openInUse = useOpenInUse()
@@ -94,7 +97,12 @@ export default function ProjectOverview() {
   const logbookProject = project.vessel_id
     ? projects.find((p) => p.project_type === 'OPERATIONS' && p.vessel_id === project.vessel_id)
     : undefined
-  const mayOpenLogbook = role === 'OWNER' || role === 'OWNERS_REP' || role === 'CAPTAIN'
+  // The demo cannot open a second project (migration 049), so a visitor is not
+  // offered the button; a boat whose logbook already exists still links to it.
+  const mayOpenLogbook =
+    (role === 'OWNER' || role === 'OWNERS_REP' || role === 'CAPTAIN') && !demoBlocks(user, 'action_open_logbook')
+  const mayOpenTechLog = mayOpenLogbook && !demoBlocks(user, 'action_open_tech_log')
+  const mayOpenInUse = (role === 'OWNER' || role === 'OWNERS_REP') && !demoBlocks(user, 'action_open_in_use')
 
   const assetKind = assetKindOf(project)
   const isBuilding = assetKind === 'BUILDING'
@@ -249,7 +257,7 @@ export default function ProjectOverview() {
         )}
 
         {/* An aircraft's tech log (migration 045): its flights, total time and maintenance. */}
-        {!isOps && vessel?.asset_kind === 'AIRCRAFT' && (logbookProject || mayOpenLogbook) && (
+        {!isOps && vessel?.asset_kind === 'AIRCRAFT' && (logbookProject || mayOpenTechLog) && (
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
@@ -291,7 +299,7 @@ export default function ProjectOverview() {
         )}
 
         {/* A building in use (migration 044): its maintenance, parts and money between renovations. */}
-        {!isOps && vessel?.asset_kind === 'BUILDING' && (logbookProject || role === 'OWNER' || role === 'OWNERS_REP') && (
+        {!isOps && vessel?.asset_kind === 'BUILDING' && (logbookProject || mayOpenInUse) && (
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">

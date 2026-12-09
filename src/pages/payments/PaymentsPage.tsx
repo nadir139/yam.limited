@@ -20,6 +20,8 @@ import {
 import * as db from '@/lib/db'
 import type { CheckedCondition, PaymentAgreementView, PaymentCondition, PaymentMilestoneView } from '@/lib/db'
 import { sameParty } from '@/lib/finance-match'
+import { useAuth } from '@/contexts/AuthContext'
+import { demoBlocks } from '@/lib/demo'
 
 // Refit payments released against the model (migration 042).
 //
@@ -226,7 +228,8 @@ function MilestoneRow({ view, plan, role }: { view: PaymentMilestoneView; plan: 
   const m = view.milestone
   const a = plan.agreement
   const ownerSide = role !== null && OWNER_SIDE.includes(role)
-  const canAsk = role === 'YARD_PM' || role === 'OWNERS_REP'
+  const { user } = useAuth()
+  const canAsk = (role === 'YARD_PM' || role === 'OWNERS_REP') && !demoBlocks(user, 'action_request_release')
   const act = usePaymentAction()
   const [paying, setPaying] = useState(false)
   const run = (fn: (pid: string) => Promise<unknown>, ok: string) =>

@@ -4,6 +4,7 @@ import * as db from './db'
 import { sendOrQueue } from './sync'
 import { useActiveProject, useProjectId } from '@/contexts/ProjectContext'
 import { useAuth } from '@/contexts/AuthContext'
+import { demoBlocks } from './demo'
 import type { DefectRecord, InspectionEvent, LogDay, LogEntry, ObjectType, OrbEntry, PartReading, RestRecord, ServiceRecord, WorkPackage } from './types'
 
 /** Re-exported so a page needs one import to reach the active project. */
@@ -804,12 +805,18 @@ export const useActionPermissions = () =>
   })
 
 export function usePermissions() {
+  const { user } = useAuth()
   const { data: role = null, isLoading: roleLoading } = useMyRole()
   const { data: matrix = [], isLoading: matrixLoading } = useActionPermissions()
 
   const isLoading = roleLoading || matrixLoading
+  // A demo visitor's role grants more than the demo allows (migration 049):
+  // the database refuses those Actions, so their buttons are not offered.
   const can = (actionKey: string) =>
-    !isLoading && role !== null && matrix.some((p) => p.action_key === actionKey && p.role === role)
+    !isLoading &&
+    role !== null &&
+    !demoBlocks(user, actionKey) &&
+    matrix.some((p) => p.action_key === actionKey && p.role === role)
 
   return { role, can, isLoading }
 }
