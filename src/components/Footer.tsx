@@ -6,12 +6,14 @@ import "@/components/landing/landing.css";
 // sections of the home page are full paths, so they work from every page.
 
 const LINKS = [
+  { label: "The twin", to: "/#twin" },
   { label: "Services", to: "/#services" },
   { label: "Method", to: "/#method" },
   { label: "References", to: "/#references" },
   { label: "Contact", to: "/#contact" },
 ];
 const MORE = [
+  { label: "Try the demo", to: "/demo" },
   { label: "Ontology", to: "/ontology" },
   { label: "Sardinia concierge", to: "/sardinia" },
   { label: "Client sign in", to: "/login" },
@@ -28,8 +30,8 @@ const Footer = () => (
             <span className="serif text-2xl font-semibold">YAM</span>
           </div>
           <p className="max-w-sm text-[15px] leading-relaxed opacity-75">
-            Yacht Architectural Management. Owner's representation and a live record for refits and
-            new builds of sailing yachts.
+            A digital twin of your yacht: every part where it is on board, with its drawings,
+            findings, costs and history. Built by a naval architect who runs refits with it.
           </p>
         </div>
         <nav className="grid grid-cols-2 gap-8 md:col-span-6" aria-label="Footer">

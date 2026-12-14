@@ -12,9 +12,9 @@ import "@/components/landing/landing.css";
 // they go home first.
 
 const SECTIONS = [
+  { id: "#twin", label: "The twin" },
+  { id: "#why", label: "Why YAM" },
   { id: "#services", label: "Services" },
-  { id: "#method", label: "Method" },
-  { id: "#references", label: "References" },
   { id: "#about", label: "About" },
 ];
 
@@ -58,7 +58,7 @@ const Navbar = () => {
         >
           <img src={Logo} alt="" className={`h-10 w-auto sm:h-11 ${lightText ? "brightness-0 invert" : "dark:invert"}`} />
           <span className={`serif text-xl font-semibold sm:text-2xl ${lightText ? "text-white" : "ink"}`}>YAM</span>
-          <span className={`label hidden text-[10px] lg:inline ${lightText ? "!text-white/60" : ""}`}>Yacht Architectural Management</span>
+          <span className={`label hidden text-[10px] lg:inline ${lightText ? "!text-white/60" : ""}`}>Digital twins for yachts</span>
         </a>
 
         <div className="hidden items-center gap-7 md:flex">
@@ -71,8 +71,8 @@ const Navbar = () => {
           <button type="button" onClick={() => navigate("/login")} className={`text-[15px] transition-opacity ${text}`}>
             Sign in
           </button>
-          <button type="button" onClick={() => go("#contact")} className={`btn-ink !py-2 text-sm ${lightText ? "!bg-white !text-[hsl(216_45%_13%)]" : ""}`}>
-            Talk to us
+          <button type="button" onClick={() => navigate("/demo")} className={`btn-ink !py-2 text-sm ${lightText ? "!bg-white !text-[hsl(216_45%_13%)]" : ""}`}>
+            Try the demo
           </button>
           <ThemeToggle variant="navbar" isScrolled={!lightText} />
         </div>
@@ -97,8 +97,8 @@ const Navbar = () => {
                   </SheetClose>
                 ))}
                 {[
+                  { to: "/demo", label: "Try the demo" },
                   { to: "/ontology", label: "Ontology" },
-                  { to: "/sardinia", label: "Sardinia concierge" },
                   { to: "/login", label: "Client sign in" },
                 ].map((l) => (
                   <SheetClose asChild key={l.to}>

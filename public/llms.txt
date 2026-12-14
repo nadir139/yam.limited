@@ -1,9 +1,12 @@
 # YAM — Yacht Architectural Management
 
-> Owner's representation and refit project management for sailing yachts and
-> superyachts. YAM runs refits against a formal model of the work rather than a
-> spreadsheet: every decision, cost impact and non-conformity is recorded
-> against the object it concerns, and nothing can be closed without a reason.
+> A digital twin for yachts. Every part of the boat sits in one model, where it
+> is on board, with its drawings, findings, costs, maintenance and logbook
+> attached. Owner, captain, yacht manager and yard work from the same record,
+> and it stays with the boat. Built and used on real refits by a naval
+> architect, whose practice also offers owner's representation, engineering
+> and CFD. A fictional demo boat can be opened without sign-up at
+> https://yam.limited/demo.
 
 Contact: info@yam.limited · +39 338 816 2035
 

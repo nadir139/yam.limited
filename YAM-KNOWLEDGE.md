@@ -3008,3 +3008,32 @@ project "Villa Aquila · In use"). Aircraft stay hidden.
   tech-log / in-use, Payments "ask for release") check `demoBlocks()` too, and
   Finance shows an explanatory card in the demo instead of an empty ledger.
 - **Keep in step:** a new demo-blocked action needs adding in both places.
+
+## 64. The home page leads with the software (Dec 2026)
+
+A web designer read the site and could not tell what it sells: a film before
+any words, a headline about style ("Your refit, on the record."), trade
+shorthand, and five offers side by side (project management, engineering,
+CFD, the software, a holiday concierge). The owner chose the software as the
+lead, for yacht owners and yacht managers; investors get their own material,
+not the home page.
+
+- **Hero** (`Hero.tsx`): "Digital twin software for yachts · For owners,
+  managers and captains" / "Your yacht, built twice." / one paragraph / Try
+  the live demo, Book a walkthrough.
+- **The demonstration** (`landing/TwinDemo.tsx`): drawn in SVG and HTML, not a
+  video. The boat opens into its spaces and parts, a cursor clicks the keel
+  bolts and their card comes up, then opens DWG-104 with the bolts marked.
+  Boat, part, NCR, CO and WP are the live demo's (migration 049, S/Y
+  Tessera); the drawing number and revisions are illustrative and the stage
+  says "Illustration". Plays only on screen; the three captions under it are
+  buttons that jump and hold; reduced motion shows the part card, still.
+- **Order** (`pages/Index.tsx`): Hero → The twin (`landing/Twin.tsx`, what it
+  holds; only what the app does today) → Why YAM (against maintenance
+  software and spreadsheets) → Services (refit management, engineering, CFD:
+  "Built by people who run refits") → Method → Experience strip → References
+  → Behind YAM → Contact.
+- **Navigation:** The twin, Why YAM, Services, About; the button is "Try the
+  demo". The concierge is linked from the footer only.
+- Removed: the intro film (`IntroVideo.tsx`, `public/media/yam-intro-*`,
+  10.9 MB). Title, meta description, JSON-LD and `llms.txt` describe the twin.

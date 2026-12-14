@@ -1,17 +1,18 @@
 import { Check, Minus } from "lucide-react";
 
-// Where YAM differs, against the two things an owner usually compares it with.
-// Columns describe kinds of service, not named firms, and say "partly" where
+// Where YAM differs, against the two things a boat is usually run on today.
+// Columns describe kinds of tool, not named products, and say "partly" where
 // that is the honest answer.
 
 type Mark = "yes" | "part" | "no";
-const ROWS: Array<{ what: string; yam: Mark; pm: Mark; sw: Mark; note?: string }> = [
-  { what: "Acts only for the owner", yam: "yes", pm: "part", sw: "no", note: "Project management is often one service of a group that also sells, charters or manages yachts. Software is a tool, not a representative." },
-  { what: "A naval architect reads every variation", yam: "yes", pm: "part", sw: "no" },
-  { what: "Finding, price, decision and schedule linked in one record", yam: "yes", pm: "part", sw: "part" },
-  { what: "An agent that notices, briefs and answers from the record", yam: "yes", pm: "no", sw: "no" },
-  { what: "The record stays with the owner after delivery", yam: "yes", pm: "no", sw: "part" },
-  { what: "Works without signal, in the yard and at sea", yam: "yes", pm: "no", sw: "part" },
+const ROWS: Array<{ what: string; yam: Mark; pm: Mark; sw: Mark }> = [
+  { what: "Every record attached to the part it concerns", yam: "yes", pm: "part", sw: "no" },
+  { what: "A drawing opens on the part, at the revision that applies", yam: "yes", pm: "no", sw: "no" },
+  { what: "Refit findings, variations and owner decisions next to the maintenance history", yam: "yes", pm: "no", sw: "part" },
+  { what: "An agent that notices what a change touches and who must decide", yam: "yes", pm: "no", sw: "no" },
+  { what: "Works without signal, in the yard and at sea", yam: "yes", pm: "part", sw: "part" },
+  { what: "The record stays with the boat when crew, manager or yard change", yam: "yes", pm: "part", sw: "no" },
+  { what: "Built and used on real refits by a naval architect", yam: "yes", pm: "no", sw: "no" },
 ];
 
 const Cell = ({ m }: { m: Mark }) =>
@@ -29,7 +30,7 @@ const WhyYam = () => (
       <div className="mb-12 grid gap-6 lg:grid-cols-12">
         <p className="label lg:col-span-3">Why YAM</p>
         <h2 className="serif text-3xl font-semibold leading-tight sm:text-5xl lg:col-span-9">
-          Representation and the record, <span className="italic font-normal">from the same people.</span>
+          Other tools keep lists about the boat. <span className="italic font-normal">YAM keeps the boat.</span>
         </h2>
       </div>
       <div className="overflow-x-auto">
@@ -38,8 +39,8 @@ const WhyYam = () => (
             <tr className="border-b rule">
               <th className="w-1/2 py-3 font-normal" />
               <th className="serif py-3 text-center text-lg font-semibold">YAM</th>
-              <th className="label py-3 text-center text-[10px]">Brokerage project management</th>
-              <th className="label py-3 text-center text-[10px]">Refit worklist software</th>
+              <th className="label py-3 text-center text-[10px]">Maintenance software</th>
+              <th className="label py-3 text-center text-[10px]">Spreadsheets and email</th>
             </tr>
           </thead>
           <tbody>
@@ -55,7 +56,7 @@ const WhyYam = () => (
         </table>
       </div>
       <p className="soft mt-5 max-w-3xl text-[13px] leading-relaxed">
-        A general comparison of kinds of service, not of any one firm. {ROWS[0].note}
+        A general comparison of kinds of tool, not of any one product.
       </p>
     </div>
   </section>
