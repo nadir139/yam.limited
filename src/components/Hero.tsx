@@ -1,38 +1,43 @@
 import { Link } from "react-router-dom";
 import { ArrowRight } from "lucide-react";
+import TwinDemo from "@/components/landing/TwinDemo";
 
-// The first screen: one sentence that says what YAM is, who it works for and
-// what is different about it. Type on drafting paper; no picture.
+// The first screen. In five seconds a visitor should know what YAM is (a
+// digital twin of a yacht), who it is for (owners, managers, captains) and see
+// it work: the line above the headline says it, the demonstration shows it.
 
 const scrollTo = (id: string) => document.querySelector(id)?.scrollIntoView({ behavior: "smooth" });
 
 const Hero = () => (
-  <section className="drafting relative overflow-hidden border-b rule pt-28 sm:pt-36">
-    <div className="container mx-auto px-4 pb-16 sm:px-6 lg:px-8 lg:pb-24">
-      <p className="label mb-8">Owner's representation · Refit &amp; new build · Sailing yachts</p>
-      <h1 className="serif mb-8 max-w-5xl text-[2.9rem] font-semibold leading-[1.02] sm:text-7xl lg:text-[6.2rem]">
-        Your refit, <span className="italic font-normal">on the record.</span>
-      </h1>
-      <div className="grid gap-10 lg:grid-cols-12">
-        <p className="soft max-w-2xl text-lg leading-relaxed lg:col-span-7 lg:text-xl">
-          Independent representation on the owner's side of the table, led by a naval architect who
-          came to refits from grand-prix sailing. Every finding, variation and euro is recorded against
-          the part it concerns, so you decide on facts rather than on the yard's word.
-        </p>
-        <div className="flex flex-col items-start gap-4 lg:col-span-5 lg:items-end lg:justify-end">
-          <div className="flex flex-wrap gap-3">
-            <button type="button" onClick={() => scrollTo("#contact")} className="btn-ink">
-              Talk about your boat <ArrowRight className="h-4 w-4" />
-            </button>
+  <section className="relative overflow-hidden border-b rule pt-24 sm:pt-28">
+    <div className="container mx-auto px-4 pb-14 sm:px-6 lg:px-8 lg:pb-16">
+      <p className="label mb-5">Digital twin software for yachts · For owners, managers and captains</p>
+
+      <div className="mb-8 grid gap-6 lg:mb-8 lg:grid-cols-12 lg:items-end">
+        <h1 className="serif text-[2.9rem] font-semibold leading-[1.02] sm:text-6xl lg:col-span-6 lg:text-[4.6rem]">
+          Your yacht, <span className="italic font-normal">built twice.</span>
+        </h1>
+        <div className="lg:col-span-6">
+          <p className="soft mb-5 max-w-2xl text-lg leading-relaxed">
+            Once at the yard, and once in YAM: a digital twin where every part of the boat sits where it
+            is on board, with its drawings, findings, costs and history attached. Owner, captain, manager
+            and yard work from the same record, and it stays with the boat.
+          </p>
+          <div className="flex flex-wrap items-center gap-3">
             {/* A private, fictional refit to try without signing up (/demo, migration 049).
-                It took the place of "See the record"; the record is still in the nav. */}
-            <Link to="/demo" className="btn-line">
-              Try the live demo
+                The hero's demonstration uses the same boat. */}
+            <Link to="/demo" className="btn-ink">
+              Try the live demo <ArrowRight className="h-4 w-4" />
             </Link>
+            <button type="button" onClick={() => scrollTo("#contact")} className="btn-line">
+              Book a walkthrough
+            </button>
+            <span className="label text-[10px]">No sign-up · a fictional 32 m sloop</span>
           </div>
-          <p className="label">Sardinia based · operating worldwide</p>
         </div>
       </div>
+
+      <TwinDemo />
     </div>
   </section>
 );

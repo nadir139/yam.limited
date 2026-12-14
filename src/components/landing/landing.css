@@ -90,26 +90,41 @@
   text-underline-offset: 4px; text-decoration-thickness: 1.5px;
 }
 
-/* The intro film (IntroVideo.tsx). The film opens from dark; the mark arrives
-   once the scene has been seen, the line under it settles a beat later, the
-   buttons last. */
-@keyframes yam-intro-fade { from { opacity: 0; } to { opacity: 1; } }
-@keyframes yam-intro-rise {
-  from { opacity: 0; transform: translateY(10px); filter: blur(6px); }
-  to   { opacity: 1; transform: none; filter: none; }
+/* The hero's demonstration (TwinDemo.tsx). Hairlines stay hairlines at every
+   width and through the zoom; parts pop in, the panel's rows settle in turn,
+   the drawing sheet opens from the drawing link's side. */
+.twin-svg * { vector-effect: non-scaling-stroke; }
+.twin-zoom { transition: transform 1.3s cubic-bezier(.65,.05,.25,1); transform-box: view-box; }
+.twin-fade { transition: opacity .9s ease, fill-opacity .9s ease; }
+.twin-pop { transition: opacity .35s ease; }
+.twin-scan { animation: twin-scan 1.5s cubic-bezier(.5,0,.3,1) both; }
+@keyframes twin-scan {
+  0% { transform: translateX(0); opacity: 0; }
+  10% { opacity: 1; }
+  90% { opacity: 1; }
+  100% { transform: translateX(-880px); opacity: 0; }
 }
-@keyframes yam-intro-settle {
-  from { opacity: 0; transform: scaleX(1.07); }
-  to   { opacity: 1; transform: none; }
+.twin-sheet {
+  opacity: 0; transform: scale(.94) translateX(4%); transform-origin: right center;
+  transition: opacity .6s ease, transform .7s cubic-bezier(.2,.7,.2,1);
+  pointer-events: none;
 }
-.yam-intro-film { animation: yam-intro-fade 1.4s ease-out both; }
-.yam-intro-logo { filter: drop-shadow(0 2px 18px hsl(216 45% 9% / 0.35)); }
-.yam-intro-mark { animation: yam-intro-rise 1.6s cubic-bezier(.2,.7,.2,1) 1s both; }
-.yam-intro-line {
-  transform-box: fill-box; transform-origin: center;
-  animation: yam-intro-settle 1.8s cubic-bezier(.2,.7,.2,1) 1.9s both;
+.twin-sheet.is-open { opacity: 1; transform: none; }
+.twin-pulse { animation: twin-pulse 1.6s ease-in-out infinite; }
+@keyframes twin-pulse { 50% { opacity: .35; } }
+.twin-panel { animation: twin-in .5s cubic-bezier(.2,.7,.2,1) both; }
+.twin-row { animation: twin-in .45s cubic-bezier(.2,.7,.2,1) both; }
+@keyframes twin-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.twin-cursor { transition: transform 1s cubic-bezier(.45,.05,.25,1), opacity .5s ease .4s; }
+.twin-click {
+  position: absolute; left: -14px; top: -14px; width: 28px; height: 28px;
+  border-radius: 9999px; border: 2px solid hsl(var(--mark));
+  animation: twin-click .7s ease-out both;
 }
-.yam-intro-ctrl { animation: yam-intro-fade .8s ease-out 2.6s both; }
+@keyframes twin-click { from { transform: scale(.2); opacity: .9; } to { transform: scale(1.6); opacity: 0; } }
+/* Space names are unreadable on a phone-sized boat: leave them out there. */
+@media (max-width: 640px) { .twin-space-label { display: none; } }
 @media (prefers-reduced-motion: reduce) {
-  .yam-intro-film, .yam-intro-mark, .yam-intro-line, .yam-intro-ctrl { animation: none; }
+  .twin-zoom, .twin-fade, .twin-pop, .twin-sheet, .twin-cursor { transition: none; }
+  .twin-scan, .twin-pulse, .twin-panel, .twin-row, .twin-click { animation: none; }
 }
