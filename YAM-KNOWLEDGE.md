@@ -3026,8 +3026,11 @@ not the home page.
   video. The boat opens into its spaces and parts, a cursor clicks the keel
   bolts and their card comes up, then opens DWG-104 with the bolts marked.
   Boat, part, NCR, CO and WP are the live demo's (migration 049, S/Y
-  Tessera); the drawing number and revisions are illustrative and the stage
-  says "Illustration". Plays only on screen; the three captions under it are
+  Tessera), and so are the panel's counts (11 parts, 5 spaces, 12 work
+  packages, 4 open findings), the ten part markers and the five space names:
+  change the seed and this file together. The drawing number and revisions
+  are illustrative (the demo has no drawings) and the stage says
+  "Illustration". Plays only on screen; the three captions under it are
   buttons that jump and hold; reduced motion shows the part card, still.
 - **Order** (`pages/Index.tsx`): Hero → The twin (`landing/Twin.tsx`, what it
   holds; only what the app does today) → Why YAM (against maintenance
