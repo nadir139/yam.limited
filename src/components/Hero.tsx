@@ -15,13 +15,13 @@ const Hero = () => (
 
       <div className="mb-8 grid gap-6 lg:mb-8 lg:grid-cols-12 lg:items-end">
         <h1 className="serif text-[2.9rem] font-semibold leading-[1.02] sm:text-6xl lg:col-span-6 lg:text-[4.6rem]">
-          Your yacht, <span className="italic font-normal">built twice.</span>
+          Your yacht, <span className="italic font-normal">down to the bolt.</span>
         </h1>
         <div className="lg:col-span-6">
           <p className="soft mb-5 max-w-2xl text-lg leading-relaxed">
-            Once at the yard, and once in YAM: a digital twin where every part of the boat sits where it
-            is on board, with its drawings, findings, costs and history attached. Owner, captain, manager
-            and yard work from the same record, and it stays with the boat.
+            YAM is a digital twin of your boat: every part sits where it is on board, with its drawings,
+            findings, costs and history attached. Owner, captain, manager and yard work from the same
+            record, and it stays with the boat.
           </p>
           <div className="flex flex-wrap items-center gap-3">
             {/* A private, fictional refit to try without signing up (/demo, migration 049).
