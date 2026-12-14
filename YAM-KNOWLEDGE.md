@@ -3019,7 +3019,8 @@ lead, for yacht owners and yacht managers; investors get their own material,
 not the home page.
 
 - **Hero** (`Hero.tsx`): "Digital twin software for yachts · For owners,
-  managers and captains" / "Your yacht, built twice." / one paragraph / Try
+  managers and captains" / "Your yacht, down to the bolt." (it names the
+  part the demonstration clicks) / one paragraph / Try
   the live demo, Book a walkthrough.
 - **The demonstration** (`landing/TwinDemo.tsx`): drawn in SVG and HTML, not a
   video. The boat opens into its spaces and parts, a cursor clicks the keel

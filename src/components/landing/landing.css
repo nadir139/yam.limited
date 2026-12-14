@@ -126,5 +126,7 @@
 @media (max-width: 640px) { .twin-space-label { display: none; } }
 @media (prefers-reduced-motion: reduce) {
   .twin-zoom, .twin-fade, .twin-pop, .twin-sheet, .twin-cursor { transition: none; }
-  .twin-scan, .twin-pulse, .twin-panel, .twin-row, .twin-click { animation: none; }
+  .twin-pulse, .twin-panel, .twin-row, .twin-click { animation: none; }
+  /* Without its sweep the section line would sit still over the bow. */
+  .twin-scan { display: none; }
 }
