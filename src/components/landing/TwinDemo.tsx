@@ -55,21 +55,29 @@ const ZOOM = 2.2;
 // The hull in profile: sheer, plumb bow, canoe body, raked transom.
 const HULL = "M95,206 Q520,214 948,190 L952,250 Q952,294 880,299 C760,307 420,307 300,299 C220,293 150,278 112,252 Z";
 
-// Parts that appear when the boat opens, as [x, y]. Decorative: the click
-// target is the bolts.
+// The demo boat's other ten parts (migration 049), where they sit, as
+// [x, y]; the keel bolts are the eleventh and are drawn on their own. Keep
+// this in step with the seed: the panel says "11 parts".
 const PART_MARKERS: Array<[number, number]> = [
-  [410, 252], [448, 242], [335, 298], [610, 192], [626, 199], [736, 244],
-  [420, 298], [652, 300], [217, 240], [217, 290], [905, 186], [650, 274],
-  [765, 272], [140, 240], [270, 244], [800, 238], [880, 246], [500, 246],
+  [410, 252], // Main engine
+  [448, 242], // Exhaust elbow
+  [370, 281], // Propeller shaft line
+  [335, 298], // Cutless bearing
+  [548, 352], // Keel
+  [610, 150], // Mast and standing rigging
+  [626, 199], // Starboard cap shroud chainplate
+  [655, 243], // House battery bank
+  [420, 298], // Engine raw-water seacock
+  [680, 300], // Galley sink seacock
 ];
 
-const SPACES: Array<{ x: number; name: string }> = [
-  { x: 142, name: "Lazarette" },
-  { x: 276, name: "Aft cabins" },
-  { x: 390, name: "Engine room" },
-  { x: 578, name: "Saloon" },
-  { x: 772, name: "Owner's cabin" },
-  { x: 896, name: "Forepeak" },
+// The demo boat's five spaces (migration 049), labelled where they are.
+const SPACES: Array<{ x: number; y: number; name: string }> = [
+  { x: 142, y: 226, name: "Lazarette" },
+  { x: 390, y: 226, name: "Engine room" },
+  { x: 578, y: 226, name: "Saloon" },
+  { x: 548, y: 277, name: "Keel sump" },
+  { x: 820, y: 176, name: "Deck" },
 ];
 
 // ─── The boat ────────────────────────────────────────────────────────────────
@@ -117,13 +125,16 @@ const Boat = ({ open, selected, hover, boltsRef }: {
         <line x1="390" y1="272" x2="272" y2="322" style={line(INK, 1.6)} />
         <rect x="608" y="262" width="84" height="26" style={line(SOFT, 1, "url(#twin-hatch)")} />
         <rect x="712" y="262" width="110" height="24" style={line(SOFT, 1, "url(#twin-hatch)")} />
-        <rect x="722" y="236" width="30" height="14" style={line(SOFT, 1)} />
+        <rect x="640" y="236" width="30" height="14" style={line(SOFT, 1)} />
         <line x1="610" y1="200" x2="610" y2="296" style={line(SOFT, 1)} strokeDasharray="4 3" />
         <rect x="560" y="240" width="62" height="6" style={line(SOFT, 0.8)} />
         <path d="M200,232 A17,17 0 0 1 234,232" style={line(SOFT, 1)} />
+      </g>
+      {/* Space names, outside the hull's clip: the deck is above it. */}
+      <g className="twin-fade" style={{ opacity: open ? 1 : 0 }}>
         {SPACES.map((s) => (
-          <text key={s.name} x={s.x} y="226" textAnchor="middle"
-            className="mono twin-space-label twin-fade" style={{ fill: SOFT, fontSize: 13, opacity: selected ? 0 : 1 }}>
+          <text key={s.name} x={s.x} y={s.y} textAnchor="middle"
+            className="mono twin-space-label twin-fade" style={{ fill: SOFT, fontSize: 13, opacity: hover ? 0 : 1 }}>
             {s.name.toUpperCase()}
           </text>
         ))}
@@ -225,18 +236,18 @@ const Drawing = () => {
       <rect x="118" y="70" width="634" height="186" rx="3" className="twin-pulse" style={line(MARK, 1.6)} strokeDasharray="7 4" />
       <line x1="752" y1="120" x2="800" y2="86" style={line(MARK, 1.2)} />
       <rect x="800" y="66" width="168" height="40" style={line(MARK, 1.2, PAPER)} />
-      <text x="810" y="82" className="mono" style={{ fill: MARK, fontSize: 11 }}>P-STR-0214</text>
+      <text x="810" y="82" className="mono" style={{ fill: MARK, fontSize: 11 }}>PART · SAFETY-CRITICAL</text>
       <text x="810" y="98" className="mono" style={{ fill: MARK, fontSize: 12, fontWeight: 600 }}>KEEL BOLTS (9)</text>
-      <circle cx={fx(3)} cy="190" r="18" style={line(MARK, 1.6)} />
-      <line x1={fx(3) + 13} y1="203" x2={fx(3) + 60} y2="290" style={line(MARK, 1.2)} />
-      <text x={fx(3) + 64} y="298" className="mono" style={{ fill: MARK, fontSize: 12 }}>NCR-2026-001 · BOLT #4</text>
+      <circle cx={fx(4)} cy="190" r="18" style={line(MARK, 1.6)} />
+      <line x1={fx(4) + 13} y1="203" x2={fx(4) + 60} y2="290" style={line(MARK, 1.2)} />
+      <text x={fx(4) + 64} y="298" className="mono" style={{ fill: MARK, fontSize: 12 }}>NCR-2026-001 · BOLT #4, FR 18</text>
 
       {/* Dimensions */}
       <line x1={fx(0)} y1="276" x2={fx(8)} y2="276" style={line(SOFT, 0.8)} />
       <line x1={fx(0)} y1="268" x2={fx(0)} y2="284" style={line(SOFT, 0.8)} />
       <line x1={fx(8)} y1="268" x2={fx(8)} y2="284" style={line(SOFT, 0.8)} />
       <text x={(fx(0) + fx(8)) / 2} y="270" textAnchor="middle" className="mono" style={{ fill: SOFT, fontSize: 11 }}>8 × 600 = 4800</text>
-      <text x="60" y="320" className="mono" style={{ fill: SOFT, fontSize: 11 }}>M36 · 316L · TORQUE 1150 Nm · SEE TABLE 2</text>
+      <text x="60" y="320" className="mono" style={{ fill: SOFT, fontSize: 11 }}>316L · TORQUE TABLE 2</text>
 
       {/* Revision triangle */}
       <path d="M470,300 L486,328 L454,328 Z" style={line(INK, 1.2)} />
@@ -282,7 +293,8 @@ const VesselPanel = () => (
     <p className="serif mb-1 text-2xl font-semibold">S/Y Tessera</p>
     <p className="soft mb-6 text-[13px]">32.4 m sloop · BV class · built 2011</p>
     <dl className="grid grid-cols-2 border-l border-t rule">
-      {[["1,284", "parts"], ["312", "drawings"], ["2,940", "documents"], ["5", "open findings"]].map(([n, k]) => (
+      {/* The live demo's counts (migration 049): keep in step with the seed. */}
+      {[["11", "parts"], ["5", "spaces"], ["12", "work packages"], ["4", "open findings"]].map(([n, k]) => (
         <div key={k} className="border-b border-r rule p-3">
           <dt className="label text-[9px]">{k}</dt>
           <dd className="serif text-xl font-semibold">{n}</dd>
@@ -297,10 +309,9 @@ const PartPanel = ({ dwgRef, active }: { dwgRef: RefObject<HTMLDivElement>; acti
   <div key="part" className="twin-panel">
     <div className="mb-1 flex items-baseline justify-between gap-3">
       <p className="label text-[10px]">Part · safety-critical</p>
-      <p className="mono soft text-[10px]">P-STR-0214</p>
     </div>
     <p className="serif mb-1 text-2xl font-semibold">Keel bolts (9)</p>
-    <p className="soft mb-4 text-[13px]">Keel · keel sump, frames 14–22 · M36, 316L</p>
+    <p className="soft mb-4 text-[13px]">Keel · keel sump, frames 14–22</p>
     <Row k="Finding" delay={150}>
       NCR-2026-001 · Bolt #4 corroded beyond section limit <Tag tone="mark">High</Tag>
     </Row>
@@ -340,7 +351,7 @@ const DrawingPanel = () => (
       18 Jan 2019 · backing plates enlarged
     </Row>
     <Row k="Linked" delay={600}>
-      NCR-2026-001 photo pinned on bolt #4
+      NCR-2026-001 marked at frame 18
     </Row>
   </div>
 );
