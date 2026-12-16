@@ -3028,9 +3028,8 @@ not the home page.
   Boat, part, NCR, CO and WP are the live demo's (migration 049, S/Y
   Tessera), and so are the panel's counts (11 parts, 5 spaces, 12 work
   packages, 4 open findings), the ten part markers and the five space names:
-  change the seed and this file together. The drawing number and revisions
-  are illustrative (the demo has no drawings) and the stage says
-  "Illustration". Plays only on screen; the three captions under it are
+  change the seed and this file together. The drawing is the demo's own
+  since migration 052 (see §65); the stage still says "Illustration". Plays only on screen; the three captions under it are
   buttons that jump and hold; reduced motion shows the part card, still.
 - **Order** (`pages/Index.tsx`): Hero → The twin (`landing/Twin.tsx`, what it
   holds; only what the app does today) → Why YAM (against maintenance
@@ -3041,3 +3040,28 @@ not the home page.
   demo". The concierge is linked from the footer only.
 - Removed: the intro film (`IntroVideo.tsx`, `public/media/yam-intro-*`,
   10.9 MB). Title, meta description, JSON-LD and `llms.txt` describe the twin.
+
+## 65. The demo boat has the keel drawing (migration 052)
+
+The hero opens DWG-104 on the keel bolts; until now the live demo had no
+documents, so a visitor could not do the same.
+
+- **The file:** `public/demo-files/DWG-104-keel-attachment-revD.pdf`, an A3
+  sheet drawn by `scripts/make-demo-drawing.py` (reportlab, reproducible
+  bytes): section A-A with nine bolts at FR 14-22, plan, detail B, Table 2,
+  revisions B-D, title block. It says "fictional demo vessel, not for
+  construction" and carries no class society's approval.
+- **Why a static file:** one copy serves every sandbox. Storage would need a
+  copy per sandbox under its project folder (migration 023's policy), and
+  Storage policies cannot be changed from SQL. The row uses
+  `documents.file_url`, which the app opens as it is (migration 048).
+  `robots.txt` already disallows `/demo*`.
+- **Migration 052** patches `demo_create_sandbox` in place, as 051 did:
+  DWG-104 rev C (superseded, no file) and rev D (approved, the PDF,
+  superseding C); `part_references` for the keel bolts and the keel with the
+  boxes the script prints. It also moves NCR-2026-001 from frame 18 to frame
+  17 (bolt #4, one bolt per floor from FR 14). Sandboxes made before it keep
+  frame 18 and no drawing until they expire (24 h).
+- **Keep in step:** if the sheet's layout changes, re-run the script and put
+  the printed boxes and the file size in a new migration; the hero's drawing
+  (`TwinDemo.tsx`) mirrors the sheet's number, scale, sheet and revisions.
