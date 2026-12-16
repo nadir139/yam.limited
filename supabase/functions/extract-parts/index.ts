@@ -24,6 +24,8 @@ import { CONNECTION_KINDS, PAGE_KINDS, PART_KINDS } from "./proposal.ts";
 const MODEL = "claude-opus-5-5";
 const KEEPALIVE_MS = 15_000;
 const MAX_DOCUMENT_BYTES = 30 * 1024 * 1024;
+// Where site-relative document URLs live (documents.file_url = "/demo-files/...").
+const SITE_URL = "https://yam.limited";
 
 const ALLOWED_ORIGINS = new Set([
   "https://yam.limited",
@@ -258,7 +260,10 @@ Deno.serve(async (req: Request) => {
       if (error || !data) throw new Error(`Could not download "${d.title}" (${error?.message ?? "no data"}).`);
       bytes = new Uint8Array(await data.arrayBuffer());
     } else {
-      const res = await fetch(d.file_url!);
+      // A path on the site itself (the demo boat's drawing, migration 052, is
+      // /demo-files/...) means nothing to fetch() here: read it from the site.
+      const url = d.file_url!.startsWith("/") ? new URL(d.file_url!, SITE_URL).toString() : d.file_url!;
+      const res = await fetch(url);
       if (!res.ok) throw new Error(`Could not download "${d.title}" (${res.status}).`);
       bytes = new Uint8Array(await res.arrayBuffer());
     }

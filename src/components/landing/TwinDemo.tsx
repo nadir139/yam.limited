@@ -11,8 +11,9 @@ import { FileText } from "lucide-react";
 // It is drawn in code (SVG and HTML), not a video: sharp at every size, a few
 // kilobytes instead of megabytes, and the words can be edited here. The boat,
 // part and numbers are the ones in the live demo (migration 049, S/Y Tessera),
-// so "Try the live demo" opens the same boat. The drawing number and its
-// revisions are illustrative; the caption under the stage says so.
+// so "Try the live demo" opens the same boat. The drawing is the demo's too:
+// DWG-104 rev D (public/demo-files, migration 052), so its sheet, scale,
+// revisions and the frame of the finding here must match that PDF.
 //
 // Plays only while on screen; the step buttons under it take over and hold.
 // With reduced motion it shows the part card and does not animate.
@@ -238,16 +239,16 @@ const Drawing = () => {
       <rect x="800" y="66" width="168" height="40" style={line(MARK, 1.2, PAPER)} />
       <text x="810" y="82" className="mono" style={{ fill: MARK, fontSize: 11 }}>PART · SAFETY-CRITICAL</text>
       <text x="810" y="98" className="mono" style={{ fill: MARK, fontSize: 12, fontWeight: 600 }}>KEEL BOLTS (9)</text>
-      <circle cx={fx(4)} cy="190" r="18" style={line(MARK, 1.6)} />
-      <line x1={fx(4) + 13} y1="203" x2={fx(4) + 60} y2="290" style={line(MARK, 1.2)} />
-      <text x={fx(4) + 64} y="298" className="mono" style={{ fill: MARK, fontSize: 12 }}>NCR-2026-001 · BOLT #4, FR 18</text>
+      <circle cx={fx(3)} cy="190" r="18" style={line(MARK, 1.6)} />
+      <line x1={fx(3) + 13} y1="203" x2={fx(3) + 60} y2="290" style={line(MARK, 1.2)} />
+      <text x={fx(3) + 64} y="298" className="mono" style={{ fill: MARK, fontSize: 12 }}>NCR-2026-001 · BOLT #4, FR 17</text>
 
       {/* Dimensions */}
       <line x1={fx(0)} y1="276" x2={fx(8)} y2="276" style={line(SOFT, 0.8)} />
       <line x1={fx(0)} y1="268" x2={fx(0)} y2="284" style={line(SOFT, 0.8)} />
       <line x1={fx(8)} y1="268" x2={fx(8)} y2="284" style={line(SOFT, 0.8)} />
       <text x={(fx(0) + fx(8)) / 2} y="270" textAnchor="middle" className="mono" style={{ fill: SOFT, fontSize: 11 }}>8 × 600 = 4800</text>
-      <text x="60" y="320" className="mono" style={{ fill: SOFT, fontSize: 11 }}>316L · TORQUE TABLE 2</text>
+      <text x="60" y="320" className="mono" style={{ fill: SOFT, fontSize: 11 }}>316L · SEE TABLE 2</text>
 
       {/* Revision triangle */}
       <path d="M470,300 L486,328 L454,328 Z" style={line(INK, 1.2)} />
@@ -263,10 +264,10 @@ const Drawing = () => {
         <text x="630" y="346" className="mono" style={{ fill: INK, fontSize: 12, fontWeight: 600 }}>S/Y TESSERA · KEEL ATTACHMENT</text>
         <text x="630" y="370" className="mono" style={{ fill: INK, fontSize: 12 }}>DWG-104</text>
         <text x="810" y="370" className="mono" style={{ fill: INK, fontSize: 12 }}>REV D</text>
-        <text x="910" y="370" className="mono" style={{ fill: INK, fontSize: 12 }}>1:20</text>
-        <text x="630" y="396" className="mono" style={{ fill: SOFT, fontSize: 11 }}>03.03.2025 · BV APPROVED</text>
-        <text x="810" y="396" className="mono" style={{ fill: SOFT, fontSize: 11 }}>SHEET 1/2</text>
-        <text x="910" y="396" className="mono" style={{ fill: SOFT, fontSize: 11 }}>A1</text>
+        <text x="910" y="370" className="mono" style={{ fill: INK, fontSize: 12 }}>1:25</text>
+        <text x="630" y="396" className="mono" style={{ fill: SOFT, fontSize: 11 }}>03.03.2025 · APPROVED</text>
+        <text x="810" y="396" className="mono" style={{ fill: SOFT, fontSize: 11 }}>SHEET 1/1</text>
+        <text x="910" y="396" className="mono" style={{ fill: SOFT, fontSize: 11 }}>A3</text>
       </g>
     </svg>
   );
@@ -340,18 +341,18 @@ const DrawingPanel = () => (
   <div key="drawing" className="twin-panel">
     <p className="label mb-1 text-[10px]">Drawing · opened on the part</p>
     <p className="serif mb-1 text-2xl font-semibold">DWG-104</p>
-    <p className="soft mb-4 text-[13px]">Keel attachment · sheet 1 of 2 · 1:20</p>
+    <p className="soft mb-4 text-[13px]">Keel attachment · sheet 1 of 1 · 1:25</p>
     <Row k="Marked" delay={150}>
       <span className="mark">Keel bolts (9)</span> · frames 14–22
     </Row>
     <Row k="Rev D" delay={300}>
-      03 Mar 2025 · bolts to 316L, torque table added <Tag tone="soft">Current</Tag>
+      03 Mar 2025 · bolts and plates to 316L, Table 2 added <Tag tone="soft">Current</Tag>
     </Row>
     <Row k="Rev C" delay={450}>
       18 Jan 2019 · backing plates enlarged
     </Row>
     <Row k="Linked" delay={600}>
-      NCR-2026-001 marked at frame 18
+      NCR-2026-001 at frame 17, bolt #4
     </Row>
   </div>
 );
