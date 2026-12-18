@@ -9,6 +9,7 @@ import { MAX_PROMPT_CHARS, prettyTool, type ObjectRef } from './thread'
 import { pageContext } from './page-context'
 import ChatObjectPanel from '@/pages/agent/ChatObjectPanel'
 import { useAgentThread } from './useAgentThread'
+import { AttachButton, AttachmentChips, DropOverlay, TurnAttachments, useAttachmentDrop } from './Attachments'
 import { noticesOf, useAgentNotes } from './notes'
 import NoteProposals from './NoteProposals'
 
@@ -27,7 +28,8 @@ export default function AgentDockPanel({
   const { pathname } = useLocation()
   const navigate = useNavigate()
   const page = pageContext(pathname)
-  const { turns, busy, progress, ask, stop, clear } = useAgentThread(projectId)
+  const { turns, busy, uploading, progress, ask, stop, clear } = useAgentThread(projectId)
+  const drop = useAttachmentDrop()
   const notices = noticesOf(useAgentNotes(projectId).data).slice(0, 4)
   const [prompt, setPrompt] = useState('')
   const endRef = useRef<HTMLDivElement>(null)
@@ -80,16 +82,19 @@ export default function AgentDockPanel({
     ))
 
   const send = (text: string) => {
-    if (!text.trim() || busy) return
+    if ((!text.trim() && !drop.files.length) || busy) return
+    const files = drop.files
     setPrompt('')
-    void ask(text, page.context)
+    drop.clear()
+    void ask(text, page.context, files)
   }
 
   const tooLong = prompt.trim().length > MAX_PROMPT_CHARS
   const muted = { color: 'hsl(var(--muted-foreground))' }
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div className="relative flex h-full min-h-0 flex-col" {...drop.dropProps}>
+      <DropOverlay show={drop.dragging} />
       {/* Header: who, and where it thinks you are */}
       <div className="flex items-center gap-3 border-b py-3 pl-4 pr-12">
         <span className="relative flex h-8 w-8 items-center justify-center rounded-full bg-accent/15">
@@ -180,6 +185,7 @@ export default function AgentDockPanel({
           t.role === 'user' ? (
             <div key={i} className="ml-8 rounded-lg bg-muted px-3 py-2">
               {t.text}
+              <TurnAttachments names={t.attachments} />
             </div>
           ) : (
             <div key={i} className={t.isError ? 'flex gap-2 text-destructive' : ''}>
@@ -232,7 +238,13 @@ export default function AgentDockPanel({
 
       {/* Input */}
       <div className="border-t p-3">
+        {drop.files.length > 0 && (
+          <div className="mb-2">
+            <AttachmentChips files={drop.files} onRemove={drop.remove} />
+          </div>
+        )}
         <div className="flex items-end gap-2">
+          {drop.enabled && <AttachButton onFiles={drop.add} disabled={busy} />}
           <Textarea
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
@@ -242,7 +254,8 @@ export default function AgentDockPanel({
                 send(prompt)
               }
             }}
-            placeholder={busy ? 'Working…' : 'Ask, or tell it what to record'}
+            onPaste={drop.onPaste}
+            placeholder={uploading ? 'Uploading files…' : busy ? 'Working…' : drop.enabled ? 'Ask, record, or drop files' : 'Ask, or tell it what to record'}
             rows={1}
             className="max-h-32 min-h-[40px] resize-none text-sm"
             autoFocus
@@ -252,12 +265,13 @@ export default function AgentDockPanel({
               <Square size={14} />
             </Button>
           ) : (
-            <Button size="icon" onClick={() => send(prompt)} disabled={!prompt.trim() || tooLong} title="Send">
+            <Button size="icon" onClick={() => send(prompt)} disabled={(!prompt.trim() && !drop.files.length) || tooLong} title="Send">
               <Send size={14} />
             </Button>
           )}
         </div>
         {tooLong && <p className="mt-1 text-[11px] text-destructive">Keep it under {MAX_PROMPT_CHARS} characters.</p>}
+        {drop.notice && <p className="mt-1 text-[11px] text-destructive">{drop.notice}</p>}
       </div>
     </div>
   )
