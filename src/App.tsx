@@ -71,7 +71,10 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   return <AppShell>{children}</AppShell>;
 }
 
-const App = () => (
+// Providers and routes are split from the router so the build-time prerender
+// (src/entry-server.tsx) renders the same tree inside a StaticRouter, and the
+// browser hydrates it inside a BrowserRouter. The markup must match.
+export const AppProviders = ({ children }: { children: React.ReactNode }) => (
   <QueryClientProvider client={queryClient}>
     <ThemeProvider attribute="class" defaultTheme="light" enableSystem>
       <LanguageProvider>
@@ -86,7 +89,18 @@ const App = () => (
               render, so the logbook opens without signal. */}
           <QueryPersistence>
           <ProjectProvider>
-          <BrowserRouter>
+            {children}
+          </ProjectProvider>
+          </QueryPersistence>
+        </AuthProvider>
+      </TooltipProvider>
+      </LanguageProvider>
+    </ThemeProvider>
+  </QueryClientProvider>
+);
+
+export const AppRoutes = () => (
+            <>
             {/* Last resort for anything outside the app shell (public pages,
                 sign-in). Pages inside the shell have their own boundary. */}
             <ErrorBoundary fullScreen>
@@ -133,14 +147,15 @@ const App = () => (
               </Routes>
             </Suspense>
             </ErrorBoundary>
-          </BrowserRouter>
-          </ProjectProvider>
-          </QueryPersistence>
-        </AuthProvider>
-      </TooltipProvider>
-      </LanguageProvider>
-    </ThemeProvider>
-  </QueryClientProvider>
+            </>
+);
+
+const App = () => (
+  <AppProviders>
+    <BrowserRouter>
+      <AppRoutes />
+    </BrowserRouter>
+  </AppProviders>
 );
 
 export default App;

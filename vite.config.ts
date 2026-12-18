@@ -4,7 +4,7 @@ import path from "path";
 import { componentTagger } from "lovable-tagger";
 
 // https://vitejs.dev/config/
-export default defineConfig(({ mode }) => ({
+export default defineConfig(({ mode, isSsrBuild }) => ({
   base: "/",
   server: {
     host: "::",
@@ -21,10 +21,14 @@ export default defineConfig(({ mode }) => ({
   },
   build: {
     outDir: "dist",
+    // public/ belongs in dist/ only; the SSR bundle is build-time tooling.
+    copyPublicDir: !isSsrBuild,
     assetsDir: "assets",
     // Long-lived deps get their own chunks so a content change in app code
     // doesn't invalidate the cached vendor bundles.
-    rollupOptions: {
+    // The SSR build (src/entry-server.tsx, for the prerender) leaves
+    // node_modules external, so vendor chunks only apply to the client build.
+    rollupOptions: isSsrBuild ? {} : {
       output: {
         manualChunks: {
           "vendor-react": ["react", "react-dom", "react-router-dom"],

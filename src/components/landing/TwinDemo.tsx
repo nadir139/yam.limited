@@ -626,10 +626,21 @@ const DrawingPanel = () => (
 // ─── The stage ───────────────────────────────────────────────────────────────
 
 const TwinDemo = () => {
-  const reduced = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const [i, setI] = useState(reduced ? at("part") : 0);
-  const [held, setHeld] = useState(reduced);
+  // Reduced motion is read after mount, not during render: the page is
+  // prerendered without a window, and the first client render must match that
+  // markup to hydrate. The first animation step waits for `visible`, which is
+  // also set in an effect, so nothing moves before this runs.
+  const [reduced, setReduced] = useState(false);
+  const [i, setI] = useState(0);
+  const [held, setHeld] = useState(false);
   const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    setReduced(true);
+    setI(at("part"));
+    setHeld(true);
+  }, []);
   const [clicks, setClicks] = useState(0);
   const [cursor, setCursor] = useState<{ x: number; y: number; show: boolean } | null>(null);
 
