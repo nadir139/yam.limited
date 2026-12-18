@@ -12,6 +12,7 @@ import About from "@/components/About";
 import Contact from "@/components/Contact";
 import Footer from "@/components/Footer";
 import "@/components/landing/landing.css";
+import { usePageMeta } from "@/seo/usePageMeta";
 
 // The public home page, software first: the hero shows the digital twin
 // working, then what the twin holds, how it differs, the services of the team
@@ -20,6 +21,7 @@ import "@/components/landing/landing.css";
 
 const Index = () => {
   const { hash } = useLocation();
+  usePageMeta("/");
 
   // Links from other pages arrive as /#section: scroll there once it exists.
   useEffect(() => {
