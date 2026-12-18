@@ -3036,8 +3036,9 @@ not the home page.
   drawing 5 of 9), scaled to the demo boat (transom x 70, stem x 920, bulb at
   the seed's 4.2 m draft); no lifelines; rig cropped by the frame. The
   interior is laid out for that hull around the demo's five spaces. Line
-  weights in `W`. The nine keel bolts are 200 mm apart inside the fin's
-  root, as on DWG-104 since migration 053 (§65).
+  weights in `W`. The keel bolts are drawn as on DWG-104 since migration 054
+  (§65): bolt 1 at FR 16, then four pairs 350 mm apart, each pair as two
+  close lines (seen side-on).
 - **Order** (`pages/Index.tsx`): Hero → The twin (`landing/Twin.tsx`, what it
   holds; only what the app does today) → Why YAM (against maintenance
   software and spreadsheets) → Services (refit management, engineering, CFD:
@@ -3055,7 +3056,7 @@ documents, so a visitor could not do the same.
 
 - **The file:** `public/demo-files/DWG-104-keel-attachment-revD.pdf`, an A3
   sheet drawn by `scripts/make-demo-drawing.py` (reportlab, reproducible
-  bytes): section A-A with the nine bolts (FR 16-18 since 053), plan, detail B, Table 2,
+  bytes): plan, sections A-A and B-B, detail C, Table 2, bolt schedule (since 054),
   revisions B-D, title block. It says "fictional demo vessel, not for
   construction" and carries no class society's approval.
 - **Why a static file:** one copy serves every sandbox. Storage would need a
@@ -3080,3 +3081,16 @@ documents, so a visitor could not do the same.
   053 patches the seed (location, file size 7742, boxes, grid refs, notes)
   and updates the sandboxes that existed. Order of rollout: merge (so the
   site serves the new PDF), then apply 053.
+- **Migration 054 (detailed sheet):** DWG-104 now reads like a real keel
+  sheet, in an own design (a third-party keel drawing the owner showed was
+  used only as a reference for the kind of detail; nothing of it is copied
+  or committed). Cast top plate 1750 x 390 x 80 with bosses R65; nine M42 x 3
+  bolts tapped 100 deep: bolt 1 on the CL at FR 16, pairs 2/3 to 8/9 130 mm
+  either side of it at 350 mm pitch (even numbers to port; 4/5 at FR 17,
+  8/9 at FR 18 through the floor caps, 2/3 and 6/7 through the bearers;
+  lengths 570 and 470). Views: plan on the plate, section A-A on the port
+  bolt row, section B-B at FR 17, detail C (bolt head, 1:4); levels from the
+  DWL, Table 2, bolt schedule, general notes. The document title is now
+  "Keel attachment: top plate, bolts and floors". 054 patches the seed
+  (title, file size 48662, boxes A2-B5 and B1-C5, notes) and existing
+  sandboxes. The hero's drawing step mirrors the same views.

@@ -328,16 +328,19 @@ const Boat = ({ open, selected, hover, boltsRef }: {
         </g>
       ))}
 
-      {/* The keel bolts: the part this demo opens. Nine on the centreline, 200 mm
-          apart, bolt 4 at FR 17, as on DWG-104. */}
+      {/* The keel bolts: the part this demo opens. As on DWG-104: bolt 1 at
+          FR 16, then four pairs 350 mm apart (bolts 4/5 at FR 17), seen side-on,
+          so each pair shows as two close lines. */}
       <g ref={boltsRef} className="twin-fade" style={{ opacity: open ? 1 : 0 }}>
-        {Array.from({ length: 9 }, (_, i) => {
-          const x = 440 + i * 5;
+        {[-700, -350, 0, 350, 700].map((X, i) => {
+          const x = BOLTS.x + X * 0.025;
           const red = selected || hover;
           return (
-            <g key={i}>
-              <line x1={x} y1="286" x2={x} y2="306" style={line(red ? MARK : INK, red ? 1.6 : 1.1)} />
-              <rect x={x - 1.8} y="284" width="3.6" height="2" style={line(red ? MARK : INK, W.fine, PAPER)} />
+            <g key={X}>
+              {(i === 0 ? [0] : [-0.9, 0.9]).map((d) => (
+                <line key={d} x1={x + d} y1="286" x2={x + d} y2="306" style={line(red ? MARK : INK, red ? 1.3 : 0.9)} />
+              ))}
+              <rect x={x - 2.2} y="284" width="4.4" height="2" style={line(red ? MARK : INK, W.fine, PAPER)} />
             </g>
           );
         })}
@@ -361,79 +364,161 @@ const Boat = ({ open, selected, hover, boltsRef }: {
 
 // ─── The drawing ─────────────────────────────────────────────────────────────
 
-// A section through the keel attachment of the NB-60 fin: shell, keel bearer,
-// floors at FR 16, 17 and 18, the keel-head flange, nine bolts on the
-// centreline at 200 mm pitch (bolts 1, 4 and 7 through the floors), the bolts
-// marked, and a title block. The same layout as the PDF.
+// DWG-104 at a glance, in the same layout as the PDF: section A-A along the
+// port bolt row (shell, keel bearer, floors at FR 16-18, the top plate and
+// keel head cut, the fin to a break), section B-B at FR 17, the plan on the
+// top plate with its nine holes, and the title block. The design is the
+// PDF's (scripts/make-demo-drawing.py): a 1750 × 390 × 80 top plate, nine
+// M42 bolts tapped into it, bolt 1 on the centreline at FR 16 and four pairs
+// 130 mm either side, 350 mm apart; the pairs at FR 17 and FR 18 go through
+// the floors, the others through the bearers. Real mm here, scaled to the
+// sheet's units.
+const K = 0.26; // sheet units per mm
+const STATIONS = [-700, -350, 0, 350, 700]; // mm from FR 17, + forward
+const PAIR = ["1", "2 / 3", "4 / 5", "6 / 7", "8 / 9"];
+const ON_FLOOR = new Set([-700, 0, 700]);
+const hx = (X: number) => 300 + X * K; // section A-A and the plan
+const hy = (wl: number) => 58 + (-510 - wl) * K; // level, mm from the DWL
+const bbx = (Y: number) => 800 + Y * K; // section B-B, port to the right
+const PLAN_Y = 322;
+
+// Half-width of the top plate at station X (mm): body, rounded ends, bosses
+// of radius 65 round each pair.
+const plateHalf = (X: number) => {
+  const body = X < -810 ? 110 + Math.sqrt(Math.max(0, 1600 - (X + 810) ** 2))
+    : X <= 700 ? 150 : 150 * Math.sqrt(Math.max(0, 1 - ((X - 700) / 200) ** 2));
+  const boss = Math.max(0, ...STATIONS.slice(1).filter((s) => Math.abs(X - s) < 65)
+    .map((s) => 130 + Math.sqrt(65 ** 2 - (X - s) ** 2)));
+  return Math.max(body, boss);
+};
+// Half-thickness of the fin's root section (chord 1570, 170 thick).
+const foilHalf = (X: number) => {
+  const xi = Math.min(1, Math.max(0, (820 - X) / 1570));
+  return 5 * 170 * (0.2969 * Math.sqrt(xi) - 0.126 * xi - 0.3516 * xi ** 2 + 0.2843 * xi ** 3 - 0.1036 * xi ** 4);
+};
+const outline = (half: (X: number) => number, from: number, to: number, y0: number) => {
+  const xs = Array.from({ length: 141 }, (_, i) => from + ((to - from) * i) / 140);
+  const top = xs.map((X) => `${hx(X).toFixed(1)},${(y0 - half(X) * K).toFixed(1)}`);
+  const bottom = xs.slice().reverse().map((X) => `${hx(X).toFixed(1)},${(y0 + half(X) * K).toFixed(1)}`);
+  return `M${top.join(" L")} L${bottom.join(" L")} Z`;
+};
+const PLATE_PLAN = outline(plateHalf, -850, 900, PLAN_Y);
+const FOIL_PLAN = outline(foilHalf, -750, 820, PLAN_Y);
+
+// A bolt seen side-on: shank from its tapped end, backing plate, spherical
+// washer and nut on `base` (a level, mm), thread past the nut.
+const BoltSide = ({ x, base, dashed }: { x: number; base: number; dashed?: boolean }) => {
+  const y0 = hy(base);
+  const parts: Array<[number, number]> = [[20, 60], [15, 42], [34, 37.5]]; // height, half-width
+  let y = y0;
+  const dash = dashed ? "4 3" : undefined;
+  return (
+    <g strokeDasharray={dash}>
+      <rect x={x - 21 * K} y={y0 - (95 + 26) * K} width={42 * K} height={hy(-1080) - y0 + (95 + 26) * K}
+        style={line(MARK, 1.3, dashed ? "none" : PAPER)} />
+      {parts.map(([h, w], i) => {
+        y -= h * K;
+        return <rect key={i} x={x - w * K} y={y} width={2 * w * K} height={h * K} style={line(MARK, 1.2, dashed ? "none" : PAPER)} />;
+      })}
+    </g>
+  );
+};
+
 const Drawing = () => {
-  // Bolt n (1-9) on the sheet: 200 mm = 70 units, bolt 4 at FR 17.
-  const bx = (n: number) => 380 + (n - 4) * 70;
-  const FLOORS: Array<[number, number]> = [[16, 1], [17, 4], [18, 7]];
-  const AFT = 117.5, FWD = 765; // flange ends: 750 mm aft and 1100 mm forward of FR 17
+  const floorTop = hy(-605), bearerTop = hy(-710), skin = hy(-960), plateTop = hy(-990), plateBot = hy(-1070);
+  const brk = hy(-1300);
+  const hullOut = (Y: number) => -990 + Math.max(0, Math.abs(Y) - 230) * 0.25; // 14° deadrise
+  const shellB = [-480, -230, 230, 480];
+  const label = { fill: SOFT, fontSize: 10 };
   return (
     <svg viewBox="0 0 1000 420" className="twin-svg block h-full w-full" role="img"
       aria-label="Drawing DWG-104, keel attachment, revision D, with the nine keel bolts marked">
+      <defs>
+        <pattern id="twin-hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <line x1="0" y1="0" x2="0" y2="5" style={line(SOFT, 0.6)} />
+        </pattern>
+      </defs>
       <rect x="8" y="8" width="984" height="404" style={line(INK, 1.2)} />
       <rect x="16" y="16" width="968" height="388" style={line(SOFT, 0.6)} />
+      <text x="34" y="34" className="mono" style={{ fill: INK, fontSize: 11, fontWeight: 600 }}>SECTION A-A · PORT BOLT ROW</text>
+      <text x="640" y="34" className="mono" style={{ fill: INK, fontSize: 11, fontWeight: 600 }}>SECTION B-B · FR 17</text>
 
-      {/* Shell, keel bearer, and the floors through it. */}
-      <line x1="40" y1="178" x2="860" y2="178" style={line(INK, 1.6)} />
-      <line x1="40" y1="170" x2="860" y2="170" style={line(INK, 1)} />
-      <rect x={AFT} y="112" width={FWD - AFT} height="58" style={line(SOFT, 1, "hsl(var(--paper-2))")} />
-      <text x={FWD + 10} y="145" className="mono" style={{ fill: SOFT, fontSize: 11 }}>KEEL BEARER</text>
-      {FLOORS.map(([f, n]) => (
-        <g key={f}>
-          <rect x={bx(n) - 14} y="92" width="28" height="78" style={line(INK, 1, "hsl(var(--paper-2))")} />
-          <text x={bx(n)} y="58" textAnchor="middle" className="mono" style={{ fill: SOFT, fontSize: 12 }}>FR {f}</text>
+      {/* Section A-A. Frames, shell, bearer and floors. */}
+      {STATIONS.filter((X) => ON_FLOOR.has(X)).map((X) => (
+        <line key={X} x1={hx(X)} y1="44" x2={hx(X)} y2="382" style={line(RULE, 0.8)} strokeDasharray="8 3 2 3" />
+      ))}
+      <rect x="40" y={skin} width="535" height={plateTop - skin} style={line(INK, 1.4, "url(#twin-hatch)")} />
+      <path d={`M${hx(-1000)},${skin} L${hx(-1000)},${hy(-920)} L${hx(-850)},${bearerTop} L${hx(900)},${bearerTop} L${hx(970)},${hy(-920)} L${hx(970)},${skin}`}
+        style={line(INK, 1, "hsl(var(--paper-2))")} />
+      {[-700, 0, 700].map((X) => (
+        <rect key={X} x={hx(X) - 60 * K} y={floorTop} width={120 * K} height={skin - floorTop} style={line(INK, 1.1, "url(#twin-hatch)")} />
+      ))}
+
+      {/* Top plate and keel head, cast as one (cut, hatched); the fin beyond. */}
+      <path d={`M${hx(-850)},${plateTop} L${hx(900)},${plateTop} L${hx(900)},${plateBot} L${hx(760)},${plateBot} L${hx(700)},${hy(-1150)} L${hx(-680)},${hy(-1150)} L${hx(-745)},${plateBot} L${hx(-850)},${plateBot} Z`}
+        style={line(INK, 1.5, "url(#twin-hatch)")} />
+      <path d={`M${hx(-750)},${plateBot} L${hx(-740)},${brk} M${hx(820)},${plateBot} L${hx(790)},${brk} M${hx(-760)},${brk} L250,${brk} L255,${brk - 9} L262,${brk + 9} L267,${brk} L${hx(800)},${brk}`}
+        style={line(INK, 1.4)} />
+
+      {/* The bolts: 2, 4, 6, 8 cut; bolt 1 on the centreline, in front of the cut, dashed. */}
+      {STATIONS.map((X, i) => (
+        <g key={X}>
+          <BoltSide x={hx(X)} base={ON_FLOOR.has(X) ? -605 : -710} dashed={i === 0} />
+          <text x={hx(X)} y={hy(ON_FLOOR.has(X) ? -605 : -710) - 35} textAnchor="middle" className="mono" style={{ ...label, fill: MARK }}>{PAIR[i]}</text>
         </g>
       ))}
 
-      {/* Keel-head flange below the shell, to a break line: the fin continues. */}
-      <path d={`M${AFT},178 L${AFT},262 M${FWD},178 L${FWD},262 M${AFT - 10},262 L702,262 L707,252 L713,272 L718,262 L${FWD + 10},262`}
-        style={line(INK, 1.4)} />
+      {/* Section B-B: shell with deadrise, floor FR 17, the casting, bolts 4 and 5. */}
+      <path d={`M${shellB.map((Y) => `${bbx(Y)},${hy(hullOut(Y))}`).join(" L")} L${shellB.slice().reverse().map((Y) => `${bbx(Y)},${hy(hullOut(Y) + 30)}`).join(" L")} Z`}
+        style={line(INK, 1.3, "url(#twin-hatch)")} />
+      <path d={`M${shellB.map((Y) => `${bbx(Y)},${hy(hullOut(Y) + 30)}`).join(" L")} L${bbx(480)},${floorTop} L${bbx(-480)},${floorTop} Z`}
+        style={line(INK, 1, "hsl(var(--paper-2))")} />
+      <path d={`M${bbx(-195)},${plateTop} L${bbx(195)},${plateTop} L${bbx(195)},${plateBot} Q${bbx(75)},${hy(-1075)} ${bbx(73)},${hy(-1290)} L${bbx(70)},${brk} L${bbx(-70)},${brk} L${bbx(-73)},${hy(-1290)} Q${bbx(-75)},${hy(-1075)} ${bbx(-195)},${plateBot} Z`}
+        style={line(INK, 1.5, "url(#twin-hatch)")} />
+      <line x1="800" y1="44" x2="800" y2={brk + 8} style={line(SOFT, 0.7)} strokeDasharray="8 3 2 3" />
+      {[130, -130].map((Y) => <BoltSide key={Y} x={bbx(Y)} base={-605} />)}
+      <text x={bbx(130)} y={floorTop - 35} textAnchor="middle" className="mono" style={{ ...label, fill: MARK }}>4</text>
+      <text x={bbx(-130)} y={floorTop - 35} textAnchor="middle" className="mono" style={{ ...label, fill: MARK }}>5</text>
+      <text x={bbx(480)} y="56" textAnchor="end" className="mono" style={label}>PORT</text>
+      <text x={bbx(-480)} y="56" className="mono" style={label}>STBD</text>
+      <text x={bbx(200)} y={hy(-850)} className="mono" style={label}>FLOOR FR 17</text>
 
-      {/* The bolts: pocket and nut below, backing plate and nut on the floor or bearer. */}
-      {Array.from({ length: 9 }, (_, k) => {
-        const n = k + 1;
-        const x = bx(n);
-        const top = n === 1 || n === 4 || n === 7 ? 92 : 112;
-        return (
-          <g key={n}>
-            <line x1={x} y1={top} x2={x} y2="240" style={line(MARK, 2.2)} />
-            <rect x={x - 16} y={top - 4} width="32" height="4" style={line(MARK, 1.2, PAPER)} />
-            <rect x={x - 8} y={top - 11} width="16" height="7" style={line(MARK, 1.2, PAPER)} />
-            <rect x={x - 12} y="236" width="24" height="14" style={line(SOFT, 0.8)} />
-            <rect x={x - 8} y="240" width="16" height="7" style={line(MARK, 1.2, PAPER)} />
-          </g>
-        );
-      })}
+      {/* Plan on the top plate: outline with bosses, fin root dashed, nine holes. */}
+      <path d={PLATE_PLAN} style={line(INK, 1.4, "hsl(var(--paper-2))")} />
+      <path d={FOIL_PLAN} style={line(SOFT, 0.8)} strokeDasharray="5 3" />
+      <line x1={hx(-880)} y1={PLAN_Y} x2={hx(930)} y2={PLAN_Y} style={line(SOFT, 0.6)} strokeDasharray="12 3 2 3" />
+      {STATIONS.flatMap((X, i) => (i === 0 ? [[X, 0]] : [[X, 130], [X, -130]])).map(([X, Y]) => (
+        <circle key={`${X},${Y}`} cx={hx(X)} cy={PLAN_Y - Y * K} r={21 * K} style={line(MARK, 1.3, PAPER)} />
+      ))}
+      {[[16, -700], [17, 0], [18, 700]].map(([f, X]) => (
+        <text key={f} x={hx(X)} y="388" textAnchor="middle" className="mono" style={label}>FR {f}</text>
+      ))}
+
+      {/* Dimensions: plate length and bolt pitch; bolt rows across. */}
+      <g style={line(SOFT, 0.8)}>
+        <line x1={hx(-850)} y1="398" x2={hx(900)} y2="398" />
+        <line x1={hx(-850)} y1="392" x2={hx(-850)} y2="404" />
+        <line x1={hx(900)} y1="392" x2={hx(900)} y2="404" />
+        <line x1={bbx(-130)} y1="36" x2={bbx(130)} y2="36" />
+      </g>
+      <text x="391" y="394" textAnchor="middle" className="mono" style={label}>1750 TOP PLATE</text>
+      <text x="800" y="33" textAnchor="middle" className="mono" style={label}>260</text>
+      <text x="582" y={plateTop + 3} className="mono" style={label}>−990 WL</text>
 
       {/* The marking: the part's box, its name, and the finding on bolt 4. */}
-      <rect x="145" y="68" width="610" height="188" rx="3" className="twin-pulse" style={line(MARK, 1.6)} strokeDasharray="7 4" />
-      <line x1="755" y1="110" x2="800" y2="86" style={line(MARK, 1.2)} />
-      <rect x="800" y="66" width="168" height="40" style={line(MARK, 1.2, PAPER)} />
-      <text x="810" y="82" className="mono" style={{ fill: MARK, fontSize: 11 }}>PART · SAFETY-CRITICAL</text>
-      <text x="810" y="98" className="mono" style={{ fill: MARK, fontSize: 12, fontWeight: 600 }}>KEEL BOLTS (9)</text>
-      <circle cx={bx(4)} cy="205" r="18" style={line(MARK, 1.6)} />
-      <line x1={bx(4) + 11} y1="219" x2="420" y2="266" style={line(MARK, 1.2)} />
-      <text x="424" y="276" className="mono" style={{ fill: MARK, fontSize: 12 }}>NCR-2026-001 · BOLT #4, FR 17</text>
-
-      {/* Dimensions: bolt pitch and flange length. */}
-      <g style={line(SOFT, 0.8)}>
-        <line x1={bx(1)} y1="298" x2={bx(9)} y2="298" />
-        <line x1={bx(1)} y1="291" x2={bx(1)} y2="305" />
-        <line x1={bx(9)} y1="291" x2={bx(9)} y2="305" />
-        <line x1={AFT} y1="320" x2={FWD} y2="320" />
-        <line x1={AFT} y1="313" x2={AFT} y2="327" />
-        <line x1={FWD} y1="313" x2={FWD} y2="327" />
-      </g>
-      <text x={(bx(1) + bx(9)) / 2} y="293" textAnchor="middle" className="mono" style={{ fill: SOFT, fontSize: 11 }}>8 × 200 = 1600</text>
-      <text x="300" y="315" textAnchor="middle" className="mono" style={{ fill: SOFT, fontSize: 11 }}>FLANGE 1850</text>
-      <text x="40" y="372" className="mono" style={{ fill: SOFT, fontSize: 11 }}>316L · SEE TABLE 2</text>
+      <rect x={hx(-700) - 24} y="36" width={hx(700) - hx(-700) + 48} height={hy(-1090) - 36 + 10} rx="3" className="twin-pulse"
+        style={line(MARK, 1.6)} strokeDasharray="7 4" />
+      <line x1={hx(700) + 24} y1="200" x2="640" y2="292" style={line(MARK, 1.2)} />
+      <rect x="640" y="276" width="168" height="40" style={line(MARK, 1.2, PAPER)} />
+      <text x="650" y="292" className="mono" style={{ fill: MARK, fontSize: 11 }}>PART · SAFETY-CRITICAL</text>
+      <text x="650" y="308" className="mono" style={{ fill: MARK, fontSize: 12, fontWeight: 600 }}>KEEL BOLTS (9)</text>
+      <circle cx={hx(0)} cy={hy(-560)} r="17" style={line(MARK, 1.6)} />
+      <line x1={hx(0) + 12} y1={hy(-560) - 12} x2="330" y2="30" style={line(MARK, 1.2)} />
+      <text x="334" y="30" className="mono" style={{ fill: MARK, fontSize: 11 }}>NCR-2026-001 · BOLT #4, FR 17</text>
 
       {/* Revision triangle */}
-      <path d="M580,352 L596,380 L564,380 Z" style={line(INK, 1.2)} />
-      <text x="580" y="376" textAnchor="middle" className="mono" style={{ fill: INK, fontSize: 12 }}>D</text>
+      <path d="M590,352 L606,380 L574,380 Z" style={line(INK, 1.2)} />
+      <text x="590" y="376" textAnchor="middle" className="mono" style={{ fill: INK, fontSize: 12 }}>D</text>
 
       {/* Title block */}
       <g>
