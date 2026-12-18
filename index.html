@@ -44,65 +44,156 @@
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
-        "@type": "ProfessionalService",
-        "@id": "https://yam.limited/#organization",
-        "name": "YAM",
-        "legalName": "Yacht Architectural Management",
-        "url": "https://yam.limited/",
-        "logo": "https://yam.limited/logo.png",
-        "image": "https://yam.limited/logo.png",
-        "email": "info@yam.limited",
-        "telephone": "+39 338 816 2035",
-        "description": "A digital twin for yachts: every part of the boat in one model, with its drawings, findings, costs, maintenance and logbook attached, shared by owner, captain, yacht manager and yard. Built by a naval architect who also offers owner's representation, engineering and CFD for refits and new builds.",
-        "founder": {
-          "@type": "Person",
-          "@id": "https://yam.limited/#nadir-balena",
-          "name": "Nadir Balena",
-          "jobTitle": "Naval architect and yacht project manager",
-          "email": "nadir.balena@gmail.com",
-          "nationality": "Italian",
-          "alumniOf": {
-            "@type": "CollegeOrUniversity",
-            "name": "Southampton Solent University"
-          },
-          "hasCredential": [
-            {
-              "@type": "EducationalOccupationalCredential",
-              "credentialCategory": "degree",
-              "name": "BEng (Hons) Yacht and Powercraft Design — First Class Honours",
-              "recognizedBy": { "@type": "CollegeOrUniversity", "name": "Southampton Solent University" }
+        "@graph": [
+          {
+            "@type": "Organization",
+            "@id": "https://yam.limited/#organization",
+            "name": "YAM",
+            "legalName": "YAM Yacht Architectural Management S.R.L.",
+            "url": "https://yam.limited/",
+            "logo": "https://yam.limited/logo.png",
+            "email": "info@yam.limited",
+            "telephone": "+39 338 816 2035",
+            "founder": {
+              "@type": "Person",
+              "@id": "https://yam.limited/#nadir-balena",
+              "name": "Nadir Balena",
+              "jobTitle": "Naval architect and yacht project manager",
+              "email": "nadir.balena@gmail.com",
+              "nationality": "Italian",
+              "alumniOf": {
+                "@type": "CollegeOrUniversity",
+                "name": "Southampton Solent University"
+              },
+              "hasCredential": [
+                {
+                  "@type": "EducationalOccupationalCredential",
+                  "credentialCategory": "degree",
+                  "name": "BEng (Hons) Yacht and Powercraft Design — First Class Honours",
+                  "recognizedBy": {
+                    "@type": "CollegeOrUniversity",
+                    "name": "Southampton Solent University"
+                  }
+                },
+                {
+                  "@type": "EducationalOccupationalCredential",
+                  "credentialCategory": "certification",
+                  "name": "Yachtmaster Offshore (UKSA)"
+                },
+                {
+                  "@type": "EducationalOccupationalCredential",
+                  "credentialCategory": "certification",
+                  "name": "STCW 95"
+                },
+                {
+                  "@type": "EducationalOccupationalCredential",
+                  "credentialCategory": "certification",
+                  "name": "ENG 1"
+                }
+              ],
+              "knowsLanguage": [
+                "it",
+                "en",
+                "es"
+              ],
+              "description": "Naval architect and owner's representative for sailing yacht refits. Background in America's Cup, SailGP and Volvo Ocean Race programmes; project management for the Aragon 72 refit programme and for SY Sonny; a J-Class mast and rigging refit. Five Atlantic crossings and one Pacific crossing, through Point Nemo."
             },
-            { "@type": "EducationalOccupationalCredential", "credentialCategory": "certification", "name": "Yachtmaster Offshore (UKSA)" },
-            { "@type": "EducationalOccupationalCredential", "credentialCategory": "certification", "name": "STCW 95" },
-            { "@type": "EducationalOccupationalCredential", "credentialCategory": "certification", "name": "ENG 1" }
-          ],
-          "knowsLanguage": ["it", "en", "es"],
-          "description": "Naval architect and owner's representative for sailing yacht refits. Background in America's Cup, SailGP and Volvo Ocean Race programmes; project management for the Aragon 72 refit programme and for SY Sonny; a J-Class mast and rigging refit. Five Atlantic crossings and one Pacific crossing, through Point Nemo."
-        },
-        "areaServed": {
-          "@type": "Place",
-          "name": "Worldwide (Sardinia based)"
-        },
-        "knowsAbout": [
-          "Yacht owner's representation",
-          "Superyacht refit project management",
-          "Classification society survey",
-          "Non-conformity reports",
-          "Change orders and variation orders",
-          "Shipyard contract administration"
-        ],
-        "hasOfferCatalog": {
-          "@type": "OfferCatalog",
-          "name": "Services",
-          "itemListElement": [
-            { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "Owner Representation", "description": "Advocacy and oversight through construction or refit, so the owner's interest is represented at the yard rather than assumed." } },
-            { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "Refit Project Management", "description": "Coordination from specification to delivery: scope, timeline, budget and quality, tracked against the work packages they belong to." } },
-            { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "Refit Coordination", "description": "Planning and execution of refits, upgrades and maintenance programmes with minimal downtime." } },
-            { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "Racing Program Management", "description": "Management of competitive sailing programmes, from crew coordination to logistics and performance." } },
-            { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "Technical Documentation", "description": "Specifications, progress reporting and a project record that survives the people who made it." } },
-            { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "International Coordination", "description": "Work across international shipyards, suppliers and regulatory bodies." } }
-          ]
-        }
+            "areaServed": {
+              "@type": "Place",
+              "name": "Worldwide (Sardinia based)"
+            }
+          },
+          {
+            "@type": "ProfessionalService",
+            "@id": "https://yam.limited/#service",
+            "name": "YAM",
+            "url": "https://yam.limited/",
+            "logo": "https://yam.limited/logo.png",
+            "image": "https://yam.limited/logo.png",
+            "email": "info@yam.limited",
+            "telephone": "+39 338 816 2035",
+            "description": "A digital twin for yachts: every part of the boat in one model, with its drawings, findings, costs, maintenance and logbook attached, shared by owner, captain, yacht manager and yard. Built by a naval architect who also offers owner's representation, engineering and CFD for refits and new builds.",
+            "areaServed": {
+              "@type": "Place",
+              "name": "Worldwide (Sardinia based)"
+            },
+            "knowsAbout": [
+              "Yacht owner's representation",
+              "Superyacht refit project management",
+              "Classification society survey",
+              "Non-conformity reports",
+              "Change orders and variation orders",
+              "Shipyard contract administration"
+            ],
+            "hasOfferCatalog": {
+              "@type": "OfferCatalog",
+              "name": "Services",
+              "itemListElement": [
+                {
+                  "@type": "Offer",
+                  "itemOffered": {
+                    "@type": "Service",
+                    "name": "Owner Representation",
+                    "description": "Advocacy and oversight through construction or refit, so the owner's interest is represented at the yard rather than assumed."
+                  }
+                },
+                {
+                  "@type": "Offer",
+                  "itemOffered": {
+                    "@type": "Service",
+                    "name": "Refit Project Management",
+                    "description": "Coordination from specification to delivery: scope, timeline, budget and quality, tracked against the work packages they belong to."
+                  }
+                },
+                {
+                  "@type": "Offer",
+                  "itemOffered": {
+                    "@type": "Service",
+                    "name": "Refit Coordination",
+                    "description": "Planning and execution of refits, upgrades and maintenance programmes with minimal downtime."
+                  }
+                },
+                {
+                  "@type": "Offer",
+                  "itemOffered": {
+                    "@type": "Service",
+                    "name": "Racing Program Management",
+                    "description": "Management of competitive sailing programmes, from crew coordination to logistics and performance."
+                  }
+                },
+                {
+                  "@type": "Offer",
+                  "itemOffered": {
+                    "@type": "Service",
+                    "name": "Technical Documentation",
+                    "description": "Specifications, progress reporting and a project record that survives the people who made it."
+                  }
+                },
+                {
+                  "@type": "Offer",
+                  "itemOffered": {
+                    "@type": "Service",
+                    "name": "International Coordination",
+                    "description": "Work across international shipyards, suppliers and regulatory bodies."
+                  }
+                }
+              ]
+            },
+            "parentOrganization": {
+              "@id": "https://yam.limited/#organization"
+            }
+          },
+          {
+            "@type": "WebSite",
+            "@id": "https://yam.limited/#website",
+            "name": "YAM",
+            "url": "https://yam.limited/",
+            "inLanguage": "en",
+            "publisher": {
+              "@id": "https://yam.limited/#organization"
+            }
+          }
+        ]
       }
     </script>
 

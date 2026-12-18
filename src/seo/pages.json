@@ -2,16 +2,35 @@
   {
     "path": "/",
     "title": "YAM | Digital twin for yachts",
-    "description": "YAM is a digital twin for yachts: every part of the boat in one model, with its drawings, findings, costs and service history attached. For owners, captains and yacht managers."
+    "description": "YAM is a digital twin for yachts: every part of the boat in one model, with its drawings, findings, costs and service history attached. For owners, captains and yacht managers.",
+    "lastmod": "2026-12-18",
+    "priority": 1.0
   },
   {
     "path": "/ontology",
     "title": "The YAM ontology | How a yacht refit is modelled",
-    "description": "The typed object model behind YAM: survey findings, change orders, owner decisions, log days, rest hours and Oil Record Book entries, with the links and Actions that connect them. Published in full."
+    "description": "The typed object model behind YAM: survey findings, change orders, owner decisions, log days, rest hours and Oil Record Book entries, with the links and Actions that connect them. Published in full.",
+    "lastmod": "2026-12-18",
+    "priority": 0.9,
+    "breadcrumb": "Ontology",
+    "schema": {
+      "@type": "WebPage",
+      "name": "The YAM ontology",
+      "about": "The data model of a yacht refit and of the vessel's operation afterwards: object types, typed links and the Actions that change them."
+    }
   },
   {
     "path": "/sardinia",
     "title": "Sardinia yacht concierge | YAM",
-    "description": "Yacht and holiday services in Sardinia: moorings and dockage, charters, villas, watersports, hotels, regatta planning, boat repair and surveyors, and emergency assistance on the island."
+    "description": "Yacht and holiday services in Sardinia: moorings and dockage, charters, villas, watersports, hotels, regatta planning, boat repair and surveyors, and emergency assistance on the island.",
+    "lastmod": "2026-12-18",
+    "priority": 0.6,
+    "breadcrumb": "Sardinia concierge",
+    "schema": {
+      "@type": "Service",
+      "name": "Sardinia yacht concierge",
+      "serviceType": "Yacht and holiday concierge",
+      "areaServed": { "@type": "Place", "name": "Sardinia, Italy" }
+    }
   }
 ]
