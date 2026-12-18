@@ -3094,3 +3094,41 @@ documents, so a visitor could not do the same.
   "Keel attachment: top plate, bolts and floors". 054 patches the seed
   (title, file size 48662, boxes A2-B5 and B1-C5, notes) and existing
   sandboxes. The hero's drawing step mirrors the same views.
+
+## 66. The agent finishes long lists and files dropped photos (Dec 2026, agent v23)
+
+- **Why:** a boat-visit list of ~30 notes on Lucky Bird ran into the Edge
+  Function's 150 s wall clock twice. The platform killed the run mid-turn,
+  the stream closed without a result, and the console said only "the
+  connection closed". About 19 work packages and 7 parts had been recorded.
+- **Time budget (`supabase/functions/agent/index.ts`):** the loop keeps to
+  `TIME_BUDGET_MS` 125 s. It starts no model turn with under 20 s left and
+  aborts a running turn at the budget (a cut turn has run no tools, so
+  nothing is lost). It then answers "Recorded so far (N): …" with
+  `incomplete: true`. The prompt tells the model to write about ten records
+  per turn for long lists. Prompt and history limit: 6000 characters.
+- **Auto-continue (`useAgentThread`):** on `incomplete` the console sends
+  `CONTINUE_PROMPT`, up to `MAX_CONTINUES` 4 times, and only while each round
+  records something. The last round sends `lastRound`.
+- **Attachments:** files and photos can be dropped, pasted or picked
+  (paperclip) in the console and the dock (`components/agent/Attachments.tsx`).
+  Accepted: the bucket's types (JPEG, PNG, WebP, PDF, Word, Excel, text). HEIC
+  is refused with a hint. At most 10 files per message.
+  - `lib/agent-attachments.ts` uploads each file to
+    `<project>/agent-inbox/<ts>_<name>` before sending. If one upload fails,
+    the files already uploaded are removed. Photos also get a JPEG preview
+    (long edge 1568 px), which is what the model sees.
+  - The server keeps only paths in the project's inbox. Photos go to the
+    model as images; PDFs (8 MB max, 3 per message) are downloaded as the
+    caller and sent as documents.
+  - The model files each file with `action_register_document`. The
+    dispatcher accepts a `p_storage_path` only if it came with this message,
+    files each path once, and takes size and MIME type from the upload.
+  - When a request ends with no continuation coming, anything still unfiled
+    is filed against the project (PHOTO/OTHER), and its name is returned in
+    `unsorted`. The result also carries `filed`; the next round re-sends only
+    the files not yet filed.
+  - Demo users get no attachment UI, and the server refuses attachments from
+    them (sandboxes are purged from SQL, which cannot clear Storage).
+- **Known gap:** if the user presses Stop after the upload, the files stay
+  in `agent-inbox/` unregistered.

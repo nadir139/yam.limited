@@ -1,4 +1,5 @@
 import { supabase, supabaseConfig } from '@/lib/supabase'
+import type { UploadedAttachment } from '@/lib/agent-attachments'
 
 // How the console talks to the agent Edge Function.
 //
@@ -22,6 +23,12 @@ export interface AgentStep {
 /** The final body, identical whether it arrived streamed or as plain JSON. */
 export interface AgentResult {
   reply?: string
+  /** The function stopped at its time limit; the rest of the request is not done. */
+  incomplete?: boolean
+  /** Storage paths of the attachments that are now filed as documents. */
+  filed?: string[]
+  /** Names of attachments the agent could not place, filed against the project. */
+  unsorted?: string[]
   error?: string
   trace?: AgentStep[]
   index?: Record<string, { type: string; id: string; label: string }>
@@ -106,8 +113,8 @@ async function readStream(
   return result
 }
 
-/** The server refuses prompts over 2000 characters; the note gives way first. */
-const MAX_PROMPT = 2000
+/** The server refuses prompts over 6000 characters; the note gives way first. */
+const MAX_PROMPT = 6000
 
 /**
  * Prefixes the page the user is on. "This" on an NCR's page then means that
@@ -134,6 +141,10 @@ export async function callAgent(params: {
    * no change; the stored thread keeps only what the user typed.
    */
   context?: string
+  /** Files already uploaded to the project's agent inbox. */
+  attachments?: UploadedAttachment[]
+  /** No continuation follows, so the server files whatever is left now. */
+  lastRound?: boolean
   signal: AbortSignal
   onStep: (step: AgentStep) => void
 }): Promise<AgentResult> {
@@ -159,6 +170,8 @@ export async function callAgent(params: {
         history: params.history,
         projectId: params.projectId,
         stream: true,
+        ...(params.attachments?.length ? { attachments: params.attachments } : {}),
+        ...(params.lastRound ? { lastRound: true } : {}),
       }),
       signal: controller.signal,
     })

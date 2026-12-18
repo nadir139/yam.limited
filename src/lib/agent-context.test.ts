@@ -25,7 +25,8 @@ describe('withContext', () => {
   })
 
   it('drops the note rather than exceed the server limit', () => {
-    const long = 'a'.repeat(1990)
+    // Just under the server's 6000-character limit, so the note cannot fit.
+    const long = 'a'.repeat(5990)
     expect(withContext(long, 'the schedule page')).toBe(long)
   })
 })

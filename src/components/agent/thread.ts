@@ -38,13 +38,31 @@ export interface Turn {
   index?: Record<string, ObjectRef>
   changed?: ChangedRef[]
   isError?: boolean
+  /** Names of the files sent with a user turn (the files live in Storage). */
+  attachments?: string[]
 }
+
+/** Sent when the user drops files and types nothing. */
+export const ATTACHMENTS_ONLY_PROMPT = 'File these where they belong.'
+
+/** The turn as the agent reads it in history: the file names travel with the text. */
+export const historyText = (t: Turn) =>
+  t.attachments?.length ? `${t.text}\n[Attached: ${t.attachments.join(', ')}]` : t.text
 
 /** How many prior turns to replay. The function bounds this again server-side. */
 export const HISTORY_TURNS = 12
 
 /** The Edge Function refuses longer prompts; say so before sending, not after. */
-export const MAX_PROMPT_CHARS = 2000
+export const MAX_PROMPT_CHARS = 6000
+
+/**
+ * A long list can outrun one request's time limit. The function then answers
+ * with what it recorded and `incomplete`, and the thread asks it to go on:
+ * at most this many times, and only while each round records something.
+ */
+export const MAX_CONTINUES = 4
+export const CONTINUE_PROMPT =
+  'Continue with the rest of my list: record the items not yet recorded, without duplicates, then do anything else I asked.'
 
 /**
  * The conversation survives leaving the page.

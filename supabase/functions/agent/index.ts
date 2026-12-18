@@ -25,6 +25,78 @@ const MAX_TURNS = 12;
 const MAX_ROWS = 50;
 /** Keeps a streamed response from looking idle to the platform's gateway. */
 const KEEPALIVE_MS = 15_000;
+// The platform stops an Edge Function at 150 s of wall-clock time, whatever it
+// is doing: a long list of notes used to be cut off mid-turn, the stream
+// closed without a result and the console said only "the connection closed".
+// The loop now keeps inside a budget: it starts no model turn with less than
+// MIN_TURN_MS left, aborts a turn still running at the budget, and answers with
+// what it has recorded and `incomplete: true`, so the console can continue.
+const TIME_BUDGET_MS = 125_000;
+const MIN_TURN_MS = 20_000;
+/** A whole page of notes from a boat visit, not a single question. */
+const MAX_PROMPT_CHARS = 6000;
+
+// Files and photos dropped into the chat. The console uploads each one to the
+// project's own Storage folder first (member-only, migration 023), under
+// AGENT_INBOX, and sends its path; a photo also comes with a small JPEG preview
+// made in the browser, which is what the model looks at. PDFs are read from
+// Storage, as the caller. The agent files each one with
+// action_register_document; whatever it leaves unfiled is filed against the
+// project at the end, so no upload is left orphaned in Storage.
+const AGENT_INBOX = "agent-inbox";
+const MAX_ATTACHMENTS = 10;
+/** Base64 characters of one photo preview (about 1 MB of JPEG). */
+const MAX_PREVIEW_CHARS = 1_400_000;
+/** PDFs larger than this are filed by name but not read. */
+const MAX_PDF_BYTES = 8 * 1024 * 1024;
+const MAX_PDFS_READ = 3;
+
+interface Attachment {
+  path: string;
+  name: string;
+  type: string;
+  size: number;
+  /** Base64 JPEG, for photos only. */
+  preview?: string;
+}
+
+/**
+ * The attachments the client says it uploaded, kept only if they are in this
+ * project's inbox folder. Storage's own policy decides whether the caller may
+ * read them; this only stops the model being pointed at anything else.
+ */
+function parseAttachments(raw: unknown, projectId: string): Attachment[] {
+  if (!Array.isArray(raw)) return [];
+  const prefix = `${projectId}/${AGENT_INBOX}/`;
+  const out: Attachment[] = [];
+  for (const item of raw.slice(0, MAX_ATTACHMENTS)) {
+    if (!item || typeof item !== "object") continue;
+    const a = item as Record<string, unknown>;
+    const path = typeof a.path === "string" ? a.path : "";
+    if (!path.startsWith(prefix) || path.includes("..") || path.length > 400) continue;
+    const preview = typeof a.preview === "string" && a.preview.length <= MAX_PREVIEW_CHARS &&
+        /^[A-Za-z0-9+/=]+$/.test(a.preview)
+      ? a.preview
+      : undefined;
+    out.push({
+      path,
+      name: (typeof a.name === "string" ? a.name : path.split("/").pop() ?? "file").slice(0, 200),
+      type: typeof a.type === "string" ? a.type.slice(0, 120) : "application/octet-stream",
+      size: Number.isFinite(Number(a.size)) ? Math.max(0, Math.round(Number(a.size))) : 0,
+      preview,
+    });
+  }
+  return out;
+}
+
+/** Bytes to base64 without blowing the call stack on a large file. */
+function toBase64(bytes: Uint8Array): string {
+  let s = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(s);
+}
 
 const ALLOWED_ORIGINS = new Set([
   "https://yam.limited",
@@ -368,6 +440,11 @@ Refit payments are planned as stages (PAYMENT_AGREEMENT, PAYMENT_MILESTONE throu
 ## Act
 When you are asked to record something, record it. A list of jobs is a list of records: one work package per item, all issued together as parallel tool calls in a single turn, not one per turn. Check what already exists once, up front, so you do not file a duplicate. Fill the fields you were given, leave unknown optional fields empty, and state your assumptions in one line afterwards -- a filed record that ${actorName} corrects beats an interrogation.
 
+One request has about two minutes. For a list of more than about ten items, start writing at once and write about ten records per turn (as parallel calls), so each batch is saved before the next; do not read every item's context first. If time runs out, what was written stays, the reply lists it, and the app asks you to continue: carry on from the first item in the user's list that is not yet recorded, without filing duplicates. Questions for the owner and summaries come after the records.
+
+## Files and photos
+Photos and files dropped into the chat arrive with the message, already uploaded; their names and storage paths are listed at its end, and the photos and PDFs are shown to you. Look at each one and file it where it belongs: action_register_document with its p_storage_path exactly as given, a title that says what it shows ("Mast base hose clamp, rusted"), doc_type PHOTO for photos, and linked to the record it is evidence for -- the work package, NCR or inspection it concerns. When it shows a part, also link the document to the part with action_link_part (p_object_type DOCUMENT), recording the part first if it is not in the tree. Record the jobs a message lists before filing its photos, so each photo can be linked to its job. A photo that shows a fault nobody has written down is worth one line in your reply. Anything you leave unfiled is filed against the project as unsorted, so file everything you can place.
+
 Ask at most one question per reply, and only when the answer changes what gets written and you cannot reasonably default it. Never ask for something already in this conversation: earlier turns are above, read them before asking. If you find yourself asking twice for the same thing, write the record instead.
 
 If an action fails, report the error as given; do not retry it with altered inputs hoping it lands. If you have no tool for what was asked, say so in one sentence and offer the nearest thing you can do.
@@ -379,7 +456,9 @@ Reference objects by their number -- NCR-2026-001, CO-2026-003. The interface tu
 }
 
 const MAX_HISTORY_TURNS = 12;
-const MAX_HISTORY_CHARS = 4000;
+// Long enough to replay a whole list of notes when the console asks the agent
+// to continue it.
+const MAX_HISTORY_CHARS = MAX_PROMPT_CHARS;
 
 /**
  * Coerces client-supplied history into alternating message params.
@@ -490,6 +569,7 @@ class ObjectIndex {
 
 Deno.serve(async (req: Request) => {
   const origin = req.headers.get("origin");
+  const startedAt = Date.now();
 
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders(origin) });
@@ -510,15 +590,23 @@ Deno.serve(async (req: Request) => {
     return json({ error: "Not signed in." }, 401, origin);
   }
 
-  let body: { prompt?: unknown; history?: unknown; projectId?: unknown; stream?: unknown };
+  let body: {
+    prompt?: unknown;
+    history?: unknown;
+    projectId?: unknown;
+    stream?: unknown;
+    attachments?: unknown;
+    /** The console will not ask to continue after this request. */
+    lastRound?: unknown;
+  };
   try {
     body = await req.json();
   } catch {
     return json({ error: "Invalid JSON body" }, 400, origin);
   }
   const prompt = typeof body.prompt === "string" ? body.prompt.trim() : "";
-  if (prompt.length < 2 || prompt.length > 2000) {
-    return json({ error: "Ask a question between 2 and 2000 characters." }, 400, origin);
+  if (prompt.length < 2 || prompt.length > MAX_PROMPT_CHARS) {
+    return json({ error: `Ask a question between 2 and ${MAX_PROMPT_CHARS} characters.` }, 400, origin);
   }
 
   // Prior turns, replayed so the agent can see what it was already told.
@@ -608,6 +696,15 @@ Deno.serve(async (req: Request) => {
       (Array.isArray(vessel) ? vessel[0]?.name : vessel?.name) ?? null,
   };
   const projectId = project.id;
+
+  const attachments = parseAttachments(body.attachments, projectId);
+  // The demo's sandboxes are purged from SQL, which cannot clear Storage, so
+  // the demo takes no uploads.
+  if (attachments.length && userData.user.app_metadata?.yam_demo === true) {
+    return json({ error: "Files cannot be attached in the demo." }, 403, origin);
+  }
+  /** Storage paths of the attachments filed so far. */
+  const filed = new Set<string>();
 
   // Load the ontology registry -- the agent's tool manifest is generated from
   // the same table that documents the object model.
@@ -1324,9 +1421,22 @@ Deno.serve(async (req: Request) => {
       // default rather than falling back to it: action_post_message with
       // p_kind: null fails a NOT NULL constraint instead of filing a NOTE.
       // Omitting an optional field is what the model means by null anyway.
-      const given = Object.fromEntries(
+      const given: Record<string, unknown> = Object.fromEntries(
         Object.entries(input).filter(([, v]) => v !== null && v !== undefined),
       );
+      // A document from Storage must be one of this message's attachments, and
+      // its size and type are taken from the upload, not from the model.
+      const attachment = name === "action_register_document" && typeof given.p_storage_path === "string"
+        ? attachments.find((a) => a.path === given.p_storage_path)
+        : undefined;
+      if (name === "action_register_document" && typeof given.p_storage_path === "string") {
+        if (!attachment) return { error: "p_storage_path must be one of the files attached to this message, exactly as given." };
+        if (filed.has(attachment.path)) return { error: `${attachment.name} is already filed; link that document instead of filing it twice.` };
+        given.p_file_size = attachment.size;
+        given.p_mime_type = attachment.type;
+        // Claimed before the call: parallel tool calls must not file it twice.
+        filed.add(attachment.path);
+      }
       const args = actionTakesProject.has(name)
         ? { ...given, p_project_id: projectId }
         : given;
@@ -1334,7 +1444,10 @@ Deno.serve(async (req: Request) => {
       // Goes through PostgREST as the caller. The Action validates, mutates and
       // logs atomically; a rejection here is the database refusing, not us.
       const { data, error } = await supabase.rpc(name, args);
-      if (error) return { error: error.message };
+      if (error) {
+        if (attachment) filed.delete(attachment.path); // Not filed after all.
+        return { error: error.message };
+      }
 
       // An Action returns the object it changed plus anything the cascade
       // created alongside it ({ defect, change_order, approval }). Recording
@@ -1363,39 +1476,150 @@ Deno.serve(async (req: Request) => {
     return { error: `Unknown tool: ${name}` };
   }
 
+  /** The user's message, with the attachments the model can see ahead of it. */
+  async function userContent(): Promise<string | Anthropic.Beta.BetaContentBlockParam[]> {
+    if (!attachments.length) return prompt;
+    const blocks: Anthropic.Beta.BetaContentBlockParam[] = [];
+    const lines: string[] = [];
+    let pdfsRead = 0;
+    for (const [i, a] of attachments.entries()) {
+      const n = i + 1;
+      let seen = "named only";
+      if (a.preview) {
+        blocks.push({ type: "text", text: `Attachment ${n}: ${a.name}` });
+        blocks.push({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: a.preview } });
+        seen = "photo, shown above";
+      } else if (a.type === "application/pdf" && a.size <= MAX_PDF_BYTES && pdfsRead < MAX_PDFS_READ) {
+        const { data, error } = await supabase.storage.from("project-documents").download(a.path);
+        if (error || !data) {
+          console.error("Could not read an attachment", a.path, error);
+          seen = "could not be read";
+        } else {
+          pdfsRead++;
+          blocks.push({ type: "text", text: `Attachment ${n}: ${a.name}` });
+          blocks.push({
+            type: "document",
+            source: { type: "base64", media_type: "application/pdf", data: toBase64(new Uint8Array(await data.arrayBuffer())) },
+            title: a.name,
+          } as Anthropic.Beta.BetaContentBlockParam);
+          seen = "PDF, shown above";
+        }
+      }
+      lines.push(`${n}. ${a.name} (${a.type}, ${Math.max(1, Math.round(a.size / 1024))} KB; ${seen}) -- p_storage_path: ${a.path}`);
+    }
+    blocks.push({
+      type: "text",
+      text: `${prompt}\n\n[Files attached to this message, already uploaded to the project's storage. File each one with action_register_document, passing its p_storage_path exactly as given:\n${lines.join("\n")}]`,
+    });
+    return blocks;
+  }
+
   const messages: Anthropic.Beta.BetaMessageParam[] = [
     ...history,
-    { role: "user", content: prompt },
+    { role: "user", content: await userContent() },
   ];
+
+  /**
+   * Files whatever the agent did not, against the project, so nothing uploaded
+   * is left where no one can find it. Returns their names for the reply.
+   */
+  async function fileLeftovers(): Promise<string[]> {
+    const names: string[] = [];
+    for (const a of attachments) {
+      if (filed.has(a.path)) continue;
+      const args = {
+        p_project_id: projectId,
+        p_title: a.name,
+        p_doc_type: a.type.startsWith("image/") ? "PHOTO" : "OTHER",
+        p_storage_path: a.path,
+        p_file_size: a.size,
+        p_mime_type: a.type,
+        p_linked_object_type: "PROJECT",
+        p_linked_object_id: projectId,
+      };
+      let { error } = await supabase.rpc("action_register_document", args);
+      if (error && args.p_doc_type === "PHOTO") {
+        // A project type whose vocabulary has no PHOTO still takes OTHER.
+        ({ error } = await supabase.rpc("action_register_document", { ...args, p_doc_type: "OTHER" }));
+      }
+      if (error) {
+        console.error("Could not file an attachment", a.path, error);
+        continue;
+      }
+      filed.add(a.path);
+      names.push(a.name);
+    }
+    return names;
+  }
   const system = buildSystemPrompt(types, links, actorName, project);
   const trace: Array<{ tool: string; input: unknown; ok: boolean }> = [];
 
   /** Progress for a streaming caller; a no-op for a plain JSON one. */
   type Emit = (event: Record<string, unknown>) => void;
 
+  /**
+   * The answer when time runs out: what was recorded, by number, so the reply
+   * itself (replayed as history) tells the next request where to pick up.
+   */
+  async function outOfTime(): Promise<{ body: Record<string, unknown>; status: number }> {
+    // The console continues only after a round that recorded something, and
+    // never after its last; otherwise this request is the last word on the
+    // attachments, and they are filed now.
+    const continues = changed.length > 0 && body.lastRound !== true;
+    const unsorted = continues ? [] : await fileLeftovers();
+    const own = changed.filter((c) => !c.cascaded);
+    const names = own.slice(0, 40).map((c) => c.number || c.label);
+    const more = own.length > names.length ? `, and ${own.length - names.length} more` : "";
+    return {
+      body: {
+        reply: own.length
+          ? `Recorded so far (${own.length}): ${names.join("; ")}${more}.\n\nOne request has a time limit, so I stopped here. The rest of the list is not recorded yet.`
+          : "I ran out of time before recording anything. Send the list in shorter parts.",
+        unsorted,
+        incomplete: true,
+        trace,
+        index: index.toJSON(),
+        changed,
+      },
+      status: 200,
+    };
+  }
+
   /** Runs the model/tool loop and returns the body the console renders. */
   async function runAgent(emit: Emit): Promise<{ body: Record<string, unknown>; status: number }> {
     try {
       for (let turn = 0; turn < MAX_TURNS; turn++) {
+        const left = startedAt + TIME_BUDGET_MS - Date.now();
+        if (left < MIN_TURN_MS) return await outOfTime();
         emit({ type: "turn", turn });
-        const response = await anthropic.beta.messages.create({
-          model: MODEL,
-          max_tokens: 16000,
-          // Tools and system are identical on every turn of the loop, and are
-          // most of each request; caching them makes turns two onward cheaper
-          // and faster to first token.
-          cache_control: { type: "ephemeral" },
-          system,
-          tools,
-          messages,
-          thinking: { type: "adaptive" },
-          output_config: { effort: "high" },
-          // Opus 5's safety classifiers can decline a request outright. "default"
-          // lets the API re-run it on the recommended fallback rather than
-          // returning the refusal, routed by refusal category.
-          betas: ["server-side-fallback-2026-07-01"],
-          fallbacks: "default",
-        } as Anthropic.Beta.MessageCreateParamsNonStreaming);
+        // Aborted at the budget rather than killed by the platform: a turn cut
+        // short wrote nothing (its tool calls never ran), so stopping here
+        // loses no record.
+        const signal = AbortSignal.timeout(left);
+        let response: Anthropic.Beta.BetaMessage;
+        try {
+          response = await anthropic.beta.messages.create({
+            model: MODEL,
+            max_tokens: 16000,
+            // Tools and system are identical on every turn of the loop, and are
+            // most of each request; caching them makes turns two onward cheaper
+            // and faster to first token.
+            cache_control: { type: "ephemeral" },
+            system,
+            tools,
+            messages,
+            thinking: { type: "adaptive" },
+            output_config: { effort: "high" },
+            // Opus 5's safety classifiers can decline a request outright. "default"
+            // lets the API re-run it on the recommended fallback rather than
+            // returning the refusal, routed by refusal category.
+            betas: ["server-side-fallback-2026-07-01"],
+            fallbacks: "default",
+          } as Anthropic.Beta.MessageCreateParamsNonStreaming, { signal });
+        } catch (err) {
+          if (signal.aborted) return await outOfTime();
+          throw err;
+        }
 
         if (response.stop_reason === "refusal") {
           return {
@@ -1413,6 +1637,7 @@ Deno.serve(async (req: Request) => {
         );
 
         if (toolUses.length === 0) {
+          const unsorted = await fileLeftovers();
           const reply = response.content
             .filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === "text")
             .map((b) => b.text)
@@ -1425,6 +1650,7 @@ Deno.serve(async (req: Request) => {
               reply: response.stop_reason === "max_tokens"
                 ? `${reply}\n\n(The reply was cut short.)`
                 : reply,
+              unsorted,
               trace,
               index: index.toJSON(),
               changed,
@@ -1454,8 +1680,10 @@ Deno.serve(async (req: Request) => {
         messages.push({ role: "user", content: results });
       }
 
+      const unsorted = await fileLeftovers();
       return {
         body: {
+          unsorted,
           reply: changed.length
             ? "I ran out of steps before finishing. What is listed above was recorded; ask me to continue with the rest."
             : "I ran out of steps before finishing. Try narrowing the request.",
@@ -1485,7 +1713,7 @@ Deno.serve(async (req: Request) => {
   // line. Opt-in, so a console that predates it keeps working unchanged.
   if (body.stream !== true) {
     const { body: out, status } = await runAgent(() => {});
-    return json(out, status, origin);
+    return json({ ...out, filed: [...filed] }, status, origin);
   }
 
   const encoder = new TextEncoder();
@@ -1505,7 +1733,7 @@ Deno.serve(async (req: Request) => {
       const keepalive = setInterval(() => write({ type: "ping" }), KEEPALIVE_MS);
       try {
         const { body: out, status } = await runAgent(write);
-        write({ type: "result", status, ...out });
+        write({ type: "result", status, ...out, filed: [...filed] });
       } finally {
         clearInterval(keepalive);
         if (open) controller.close();

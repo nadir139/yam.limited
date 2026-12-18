@@ -7,6 +7,7 @@ import ChatObjectPanel from './ChatObjectPanel'
 import AgentScheduleCard from '@/components/gantt/AgentScheduleCard'
 import { CascadeChain, LinkedText } from '@/components/agent/AgentReply'
 import { useAgentThread } from '@/components/agent/useAgentThread'
+import { AttachButton, AttachmentChips, DropOverlay, TurnAttachments, useAttachmentDrop } from '@/components/agent/Attachments'
 import { MAX_PROMPT_CHARS, isAction, prettyTool, type ObjectRef } from '@/components/agent/thread'
 
 // The agent at full size. The conversation itself (storage, sending, cache
@@ -35,7 +36,8 @@ const SUGGESTIONS = [
 
 export default function AgentConsole() {
   const projectId = useProjectId()
-  const { turns, busy, progress, ask: send, stop, clear } = useAgentThread(projectId)
+  const { turns, busy, uploading, progress, ask: send, stop, clear } = useAgentThread(projectId)
+  const drop = useAttachmentDrop()
   const [prompt, setPrompt] = useState('')
   // Objects opened inline, keyed by the turn they were opened from, so a panel
   // appears where you clicked rather than somewhere you have to go looking.
@@ -81,9 +83,11 @@ export default function AgentConsole() {
   }
 
   const ask = (question: string) => {
-    if (!question.trim() || busy) return
+    if ((!question.trim() && !drop.files.length) || busy) return
+    const files = drop.files
     setPrompt('')
-    void send(question)
+    drop.clear()
+    void send(question, undefined, files)
   }
 
   const tooLong = prompt.trim().length > MAX_PROMPT_CHARS
@@ -91,7 +95,8 @@ export default function AgentConsole() {
   return (
     // A chat: the conversation scrolls in its own area and the input is fixed
     // beneath it on a solid background, so nothing slides behind it.
-    <div className="mx-auto flex min-h-0 w-full max-w-[860px] flex-1 flex-col">
+    <div className="relative mx-auto flex min-h-0 w-full max-w-[860px] flex-1 flex-col" {...drop.dropProps}>
+      <DropOverlay show={drop.dragging} />
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4 pt-4 sm:px-5 sm:pt-6">
       <div style={{ marginBottom: 20 }}>
         <h1
@@ -168,7 +173,10 @@ export default function AgentConsole() {
                 >
                   <User size={14} />
                 </div>
-                <div style={{ fontSize: 14, fontWeight: 500, paddingTop: 3 }}>{turn.text}</div>
+                <div style={{ fontSize: 14, fontWeight: 500, paddingTop: 3 }}>
+                  {turn.text}
+                  <TurnAttachments names={turn.attachments} />
+                </div>
               </div>
             ) : (
               <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
@@ -339,6 +347,12 @@ export default function AgentConsole() {
         className="shrink-0 border-t bg-background px-4 py-3 sm:px-5"
         style={{ display: 'flex', gap: 8, alignItems: 'flex-end', flexWrap: 'wrap' }}
       >
+        {drop.files.length > 0 && (
+          <div style={{ flexBasis: '100%' }}>
+            <AttachmentChips files={drop.files} onRemove={drop.remove} />
+          </div>
+        )}
+        {drop.enabled && <AttachButton onFiles={drop.add} disabled={busy} />}
         <Textarea
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}
@@ -350,18 +364,28 @@ export default function AgentConsole() {
               ask(prompt)
             }
           }}
-          placeholder="Ask about the project, or describe a finding to record…"
+          onPaste={drop.onPaste}
+          placeholder={
+            uploading
+              ? 'Uploading files…'
+              : drop.enabled
+                ? 'Ask, record a finding, or drop photos and files here…'
+                : 'Ask about the project, or describe a finding to record…'
+          }
           disabled={busy}
           className="min-h-[52px] resize-none"
           style={{ flex: 1 }}
         />
-        <Button type="submit" disabled={busy || !prompt.trim() || tooLong} size="lg" aria-label="Send">
+        <Button type="submit" disabled={busy || (!prompt.trim() && !drop.files.length) || tooLong} size="lg" aria-label="Send">
           <Send size={15} />
         </Button>
         {tooLong && (
           <p style={{ flexBasis: '100%', fontSize: 12, color: 'hsl(var(--destructive))' }}>
             {prompt.trim().length} / {MAX_PROMPT_CHARS} characters — split it into two messages.
           </p>
+        )}
+        {drop.notice && (
+          <p style={{ flexBasis: '100%', fontSize: 12, color: 'hsl(var(--destructive))' }}>{drop.notice}</p>
         )}
       </form>
     </div>

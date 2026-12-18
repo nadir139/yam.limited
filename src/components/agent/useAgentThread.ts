@@ -1,10 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { callAgent, type AgentStep } from '@/lib/agent-client'
+import { uploadAttachments, type UploadedAttachment } from '@/lib/agent-attachments'
 import {
+  ATTACHMENTS_ONLY_PROMPT,
+  CONTINUE_PROMPT,
   HISTORY_TURNS,
   INVALIDATE_ON_CHANGE,
+  MAX_CONTINUES,
   MAX_PROMPT_CHARS,
+  historyText,
   loadTurns,
   storageKey,
   type Turn,
@@ -20,6 +25,8 @@ export function useAgentThread(projectId: string) {
   const [turnsFor, setTurnsFor] = useState(projectId)
   const [busy, setBusy] = useState(false)
   const [progress, setProgress] = useState<AgentStep[]>([])
+  /** True while dropped files are being uploaded, before the agent is asked. */
+  const [uploading, setUploading] = useState(false)
   const abortRef = useRef<AbortController | null>(null)
   const qc = useQueryClient()
 
@@ -54,45 +61,81 @@ export function useAgentThread(projectId: string) {
     }
   }
 
-  const ask = async (question: string, context?: string) => {
-    const text = question.trim()
-    if (!text || busy || !projectId || text.length > MAX_PROMPT_CHARS) return
+  /**
+   * Sends a question, with any dropped files. Returns false when nothing was
+   * sent, so the caller keeps the files in the composer.
+   */
+  const ask = async (question: string, context?: string, files: File[] = []): Promise<boolean> => {
+    const text = question.trim() || (files.length ? ATTACHMENTS_ONLY_PROMPT : '')
+    if (!text || busy || !projectId || text.length > MAX_PROMPT_CHARS) return false
 
-    const history = turns
-      .filter((t) => !t.isError)
-      .slice(-HISTORY_TURNS)
-      .map((t) => ({ role: t.role, text: t.text }))
+    // The thread as this request sees it; React state lags a render behind,
+    // and a continuation must replay the round that just finished.
+    const sent: Turn[] = turns.filter((t) => !t.isError)
 
-    setTurns((t) => [...t, { role: 'user', text }])
+    const names = files.map((f) => f.name)
+    setTurns((t) => [...t, { role: 'user', text, ...(names.length ? { attachments: names } : {}) }])
     setBusy(true)
     setProgress([])
     const controller = new AbortController()
     abortRef.current = controller
 
     try {
-      const data = await callAgent({
-        prompt: text,
-        history,
-        projectId,
-        context,
-        signal: controller.signal,
-        onStep: (step) => setProgress((p) => [...p, step]),
-      })
-      if (controller.signal.aborted) return
-      setTurns((t) => [
-        ...t,
-        {
+      // Upload first: the agent can only file what is already in Storage.
+      let pending: UploadedAttachment[] = []
+      if (files.length) {
+        setUploading(true)
+        try {
+          pending = await uploadAttachments(projectId, files)
+        } finally {
+          setUploading(false)
+        }
+        if (controller.signal.aborted) {
+          throw new Error('Stopped before the agent was asked. The files were not sent.')
+        }
+      }
+
+      let prompt = text
+      for (let round = 0; ; round++) {
+        const data = await callAgent({
+          prompt,
+          history: sent.slice(-HISTORY_TURNS).map((t) => ({ role: t.role, text: historyText(t) })),
+          projectId,
+          // The page context belongs to the user's own question only.
+          context: round === 0 ? context : undefined,
+          // Files not yet filed go with every round, so a continuation can file them.
+          attachments: pending,
+          lastRound: round >= MAX_CONTINUES,
+          signal: controller.signal,
+          onStep: (step) => setProgress((p) => [...p, step]),
+        })
+        if (controller.signal.aborted) return true
+        const filed = new Set(data.filed ?? [])
+        pending = pending.filter((a) => !filed.has(a.path))
+        const unsorted = data.unsorted?.length
+          ? `\n\nFiled against the project, unsorted: ${data.unsorted.join(', ')}.`
+          : ''
+        const reply: Turn = {
           role: 'agent',
-          text: data.error ?? data.reply ?? '(no reply)',
+          text: (data.error ?? data.reply ?? '(no reply)') + unsorted,
           trace: data.trace,
           index: data.index,
           changed: data.changed,
           isError: Boolean(data.error),
-        },
-      ])
-      const wrote = data.trace?.some((s) => s.tool.startsWith('action_') && s.ok)
-      if (data.changed?.length || wrote) {
-        for (const key of INVALIDATE_ON_CHANGE) qc.invalidateQueries({ queryKey: [key] })
+        }
+        setTurns((t) => [...t, reply])
+        const wrote = data.trace?.some((s) => s.tool.startsWith('action_') && s.ok)
+        if (data.changed?.length || wrote || filed.size) {
+          for (const key of INVALIDATE_ON_CHANGE) qc.invalidateQueries({ queryKey: [key] })
+        }
+
+        // Out of time with work left: go on, but only while rounds make progress,
+        // so a request that cannot fit in one round does not loop.
+        if (!data.incomplete || !data.changed?.length || round >= MAX_CONTINUES) break
+        sent.push({ role: 'user', text: prompt, ...(round === 0 && names.length ? { attachments: names } : {}) }, reply)
+        prompt = CONTINUE_PROMPT
+        setTurns((t) => [...t, { role: 'user', text: prompt }])
+        setProgress([])
       }
     } catch (err) {
       // Something may have been written before the failure; refetch so lists
@@ -107,7 +150,8 @@ export function useAgentThread(projectId: string) {
       setBusy(false)
       setProgress([])
     }
+    return true
   }
 
-  return { turns, busy, progress, ask, stop, clear, reload }
+  return { turns, busy, uploading, progress, ask, stop, clear, reload }
 }
