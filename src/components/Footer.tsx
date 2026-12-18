@@ -49,7 +49,8 @@ const Footer = () => (
         </nav>
       </div>
       <div className="mono mt-12 flex flex-wrap justify-between gap-3 border-t border-[hsl(var(--paper)/0.15)] pt-6 text-[11px] opacity-60">
-        <span>© {new Date().getFullYear()} YAM · Yacht Architectural Management</span>
+        {/* Prerendered at build time; the year may have turned since. */}
+        <span suppressHydrationWarning>© {new Date().getFullYear()} YAM · Yacht Architectural Management</span>
         <span>Sardinia based · operating worldwide</span>
       </div>
     </div>

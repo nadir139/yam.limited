@@ -7,7 +7,7 @@
   "rewrites": [
     { "source": "/ontology", "destination": "/ontology.html" },
     { "source": "/sardinia", "destination": "/sardinia.html" },
-    { "source": "/(.*)", "destination": "/index.html" }
+    { "source": "/(.*)", "destination": "/shell.html" }
   ],
 
   "headers": [
