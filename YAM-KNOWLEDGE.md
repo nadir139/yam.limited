@@ -3036,9 +3036,8 @@ not the home page.
   drawing 5 of 9), scaled to the demo boat (transom x 70, stem x 920, bulb at
   the seed's 4.2 m draft); no lifelines; rig cropped by the frame. The
   interior is laid out for that hull around the demo's five spaces. Line
-  weights in `W`. Known gap: the fin root is about 1.7 m, so the nine bolts
-  sit close together in the boat, while DWG-104 (hero drawing step and the
-  PDF) shows them 600 mm apart over 4.8 m.
+  weights in `W`. The nine keel bolts are 200 mm apart inside the fin's
+  root, as on DWG-104 since migration 053 (§65).
 - **Order** (`pages/Index.tsx`): Hero → The twin (`landing/Twin.tsx`, what it
   holds; only what the app does today) → Why YAM (against maintenance
   software and spreadsheets) → Services (refit management, engineering, CFD:
@@ -3056,7 +3055,7 @@ documents, so a visitor could not do the same.
 
 - **The file:** `public/demo-files/DWG-104-keel-attachment-revD.pdf`, an A3
   sheet drawn by `scripts/make-demo-drawing.py` (reportlab, reproducible
-  bytes): section A-A with nine bolts at FR 14-22, plan, detail B, Table 2,
+  bytes): section A-A with the nine bolts (FR 16-18 since 053), plan, detail B, Table 2,
   revisions B-D, title block. It says "fictional demo vessel, not for
   construction" and carries no class society's approval.
 - **Why a static file:** one copy serves every sandbox. Storage would need a
@@ -3073,3 +3072,11 @@ documents, so a visitor could not do the same.
 - **Keep in step:** if the sheet's layout changes, re-run the script and put
   the printed boxes and the file size in a new migration; the hero's drawing
   (`TwinDemo.tsx`) mirrors the sheet's number, scale, sheet and revisions.
+- **Migration 053 (NB-60 keel):** the sheet was redrawn for the hero's NB-60
+  fin, at 1:10: nine bolts on the centreline at 200 mm pitch through a
+  1850 x 400 mm keel-head flange; bolts 1, 4, 7 through the floors at FR 16,
+  17, 18, the rest through the keel bearer. Bolt #4 is still at FR 17, so the
+  NCR is unchanged. The part's location is now "Keel sump, frames 16-18".
+  053 patches the seed (location, file size 7742, boxes, grid refs, notes)
+  and updates the sandboxes that existed. Order of rollout: merge (so the
+  site serves the new PDF), then apply 053.
