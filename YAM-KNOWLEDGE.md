@@ -3031,13 +3031,14 @@ not the home page.
   change the seed and this file together. The drawing is the demo's own
   since migration 052 (see §65); the stage still says "Illustration". Plays only on screen; the three captions under it are
   buttons that jump and hold; reduced motion shows the part card, still.
-- **The boat drawing** is a general arrangement in profile at true proportion
-  (26.5 units to the metre from the seed's LOA 32.4 m and draft 4.2 m; rig
-  cropped by the frame): hull, deckhouse, lifelines, helms, rig; inside,
-  watertight and joinery bulkheads, engine, generator, saloon, galley,
-  cabin, keel sump with nine bolts 600 mm apart as on DWG-104. Line weights
-  in `W`, from hull down to fine. The first version, a schematic, read as a
-  child's drawing to the owner.
+- **The boat drawing** is a general arrangement in profile. Shell, rudder,
+  keel fin and engine pod are the owner's NB-60 design (university thesis, GA
+  drawing 5 of 9), scaled to the demo boat (transom x 70, stem x 920, bulb at
+  the seed's 4.2 m draft); no lifelines; rig cropped by the frame. The
+  interior is laid out for that hull around the demo's five spaces. Line
+  weights in `W`. Known gap: the fin root is about 1.7 m, so the nine bolts
+  sit close together in the boat, while DWG-104 (hero drawing step and the
+  PDF) shows them 600 mm apart over 4.8 m.
 - **Order** (`pages/Index.tsx`): Hero → The twin (`landing/Twin.tsx`, what it
   holds; only what the app does today) → Why YAM (against maintenance
   software and spreadsheets) → Services (refit management, engineering, CFD:
