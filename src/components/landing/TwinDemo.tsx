@@ -241,7 +241,7 @@ const Inside = ({ open }: { open: boolean }) => (
 // Keel fin and bulb, rudder at the transom, and the engine's pod drive.
 const Appendages = () => (
   <g>
-    <path d="M437,293 L483,293 L483,366 L437,366 Z" style={line(INK, W.hull, PAPER)} />
+    <path d="M435,293 L484,293 L484,366 L435,366 Z" style={line(INK, W.hull, PAPER)} />
     <path d="M400,372 C420,364 470,363 508,364 C526,365 530,379 508,381 C470,383 420,380 400,372 Z" style={line(INK, W.hull, PAPER)} />
     <line x1="408" y1="372.5" x2="520" y2="372.5" style={line(SOFT, W.fine)} strokeDasharray="10 3 2 3" />
     <path d="M84,271 L114,273 C113,300 112,325 108,335 C104,341 96,341 92,335 C88,318 86,295 84,271 Z" style={line(INK, W.hull, PAPER)} />
@@ -328,8 +328,8 @@ const Boat = ({ open, selected, hover, boltsRef }: {
         </g>
       ))}
 
-      {/* The keel bolts: the part this demo opens. Nine, through the sump floor
-          into the fin's head. */}
+      {/* The keel bolts: the part this demo opens. Nine on the centreline, 200 mm
+          apart, bolt 4 at FR 17, as on DWG-104. */}
       <g ref={boltsRef} className="twin-fade" style={{ opacity: open ? 1 : 0 }}>
         {Array.from({ length: 9 }, (_, i) => {
           const x = 440 + i * 5;
@@ -361,62 +361,79 @@ const Boat = ({ open, selected, hover, boltsRef }: {
 
 // ─── The drawing ─────────────────────────────────────────────────────────────
 
-// A section through the keel attachment: floors at frames 14 to 22, the keel
-// flange, nine bolts with backing plates, the bolts marked, and a title block.
+// A section through the keel attachment of the NB-60 fin: shell, keel bearer,
+// floors at FR 16, 17 and 18, the keel-head flange, nine bolts on the
+// centreline at 200 mm pitch (bolts 1, 4 and 7 through the floors), the bolts
+// marked, and a title block. The same layout as the PDF.
 const Drawing = () => {
-  const frames = Array.from({ length: 9 }, (_, i) => 14 + i);
-  const fx = (i: number) => 150 + i * 72;
+  // Bolt n (1-9) on the sheet: 200 mm = 70 units, bolt 4 at FR 17.
+  const bx = (n: number) => 380 + (n - 4) * 70;
+  const FLOORS: Array<[number, number]> = [[16, 1], [17, 4], [18, 7]];
+  const AFT = 117.5, FWD = 765; // flange ends: 750 mm aft and 1100 mm forward of FR 17
   return (
     <svg viewBox="0 0 1000 420" className="twin-svg block h-full w-full" role="img"
       aria-label="Drawing DWG-104, keel attachment, revision D, with the nine keel bolts marked">
       <rect x="8" y="8" width="984" height="404" style={line(INK, 1.2)} />
       <rect x="16" y="16" width="968" height="388" style={line(SOFT, 0.6)} />
 
-      {/* Hull bottom, floors and keel flange */}
-      <line x1="60" y1="150" x2="900" y2="150" style={line(INK, 1.6)} />
-      <line x1="60" y1="160" x2="900" y2="160" style={line(INK, 1)} />
-      {frames.map((f, i) => (
+      {/* Shell, keel bearer, and the floors through it. */}
+      <line x1="40" y1="178" x2="860" y2="178" style={line(INK, 1.6)} />
+      <line x1="40" y1="170" x2="860" y2="170" style={line(INK, 1)} />
+      <rect x={AFT} y="112" width={FWD - AFT} height="58" style={line(SOFT, 1, "hsl(var(--paper-2))")} />
+      <text x={FWD + 10} y="145" className="mono" style={{ fill: SOFT, fontSize: 11 }}>KEEL BEARER</text>
+      {FLOORS.map(([f, n]) => (
         <g key={f}>
-          <rect x={fx(i) - 10} y="96" width="20" height="54" style={line(SOFT, 1, "hsl(var(--paper-2))")} />
-          <text x={fx(i)} y="86" textAnchor="middle" className="mono" style={{ fill: SOFT, fontSize: 12 }}>FR {f}</text>
+          <rect x={bx(n) - 14} y="92" width="28" height="78" style={line(INK, 1, "hsl(var(--paper-2))")} />
+          <text x={bx(n)} y="58" textAnchor="middle" className="mono" style={{ fill: SOFT, fontSize: 12 }}>FR {f}</text>
         </g>
       ))}
-      <path d="M90,160 L870,160 L840,250 L120,250 Z" style={line(INK, 1.4)} />
-      <line x1="80" y1="205" x2="880" y2="205" style={line(SOFT, 0.8)} strokeDasharray="14 4 2 4" />
-      <text x="26" y="209" className="mono" style={{ fill: SOFT, fontSize: 11 }}>KEEL ℄</text>
 
-      {/* The bolts: through floor, hull and flange, with nuts and plates. */}
-      {frames.map((f, i) => {
-        const x = fx(i);
+      {/* Keel-head flange below the shell, to a break line: the fin continues. */}
+      <path d={`M${AFT},178 L${AFT},262 M${FWD},178 L${FWD},262 M${AFT - 10},262 L702,262 L707,252 L713,272 L718,262 L${FWD + 10},262`}
+        style={line(INK, 1.4)} />
+
+      {/* The bolts: pocket and nut below, backing plate and nut on the floor or bearer. */}
+      {Array.from({ length: 9 }, (_, k) => {
+        const n = k + 1;
+        const x = bx(n);
+        const top = n === 1 || n === 4 || n === 7 ? 92 : 112;
         return (
-          <g key={f}>
-            <line x1={x} y1="100" x2={x} y2="236" style={line(MARK, 2.2)} />
-            <rect x={x - 14} y="92" width="28" height="6" style={line(MARK, 1.2, PAPER)} />
-            <rect x={x - 8} y="236" width="16" height="7" style={line(MARK, 1.2, PAPER)} />
+          <g key={n}>
+            <line x1={x} y1={top} x2={x} y2="240" style={line(MARK, 2.2)} />
+            <rect x={x - 16} y={top - 4} width="32" height="4" style={line(MARK, 1.2, PAPER)} />
+            <rect x={x - 8} y={top - 11} width="16" height="7" style={line(MARK, 1.2, PAPER)} />
+            <rect x={x - 12} y="236" width="24" height="14" style={line(SOFT, 0.8)} />
+            <rect x={x - 8} y="240" width="16" height="7" style={line(MARK, 1.2, PAPER)} />
           </g>
         );
       })}
 
       {/* The marking: the part's box, its name, and the finding on bolt 4. */}
-      <rect x="118" y="70" width="634" height="186" rx="3" className="twin-pulse" style={line(MARK, 1.6)} strokeDasharray="7 4" />
-      <line x1="752" y1="120" x2="800" y2="86" style={line(MARK, 1.2)} />
+      <rect x="145" y="68" width="610" height="188" rx="3" className="twin-pulse" style={line(MARK, 1.6)} strokeDasharray="7 4" />
+      <line x1="755" y1="110" x2="800" y2="86" style={line(MARK, 1.2)} />
       <rect x="800" y="66" width="168" height="40" style={line(MARK, 1.2, PAPER)} />
       <text x="810" y="82" className="mono" style={{ fill: MARK, fontSize: 11 }}>PART · SAFETY-CRITICAL</text>
       <text x="810" y="98" className="mono" style={{ fill: MARK, fontSize: 12, fontWeight: 600 }}>KEEL BOLTS (9)</text>
-      <circle cx={fx(3)} cy="190" r="18" style={line(MARK, 1.6)} />
-      <line x1={fx(3) + 13} y1="203" x2={fx(3) + 60} y2="290" style={line(MARK, 1.2)} />
-      <text x={fx(3) + 64} y="298" className="mono" style={{ fill: MARK, fontSize: 12 }}>NCR-2026-001 · BOLT #4, FR 17</text>
+      <circle cx={bx(4)} cy="205" r="18" style={line(MARK, 1.6)} />
+      <line x1={bx(4) + 11} y1="219" x2="420" y2="266" style={line(MARK, 1.2)} />
+      <text x="424" y="276" className="mono" style={{ fill: MARK, fontSize: 12 }}>NCR-2026-001 · BOLT #4, FR 17</text>
 
-      {/* Dimensions */}
-      <line x1={fx(0)} y1="276" x2={fx(8)} y2="276" style={line(SOFT, 0.8)} />
-      <line x1={fx(0)} y1="268" x2={fx(0)} y2="284" style={line(SOFT, 0.8)} />
-      <line x1={fx(8)} y1="268" x2={fx(8)} y2="284" style={line(SOFT, 0.8)} />
-      <text x={(fx(0) + fx(8)) / 2} y="270" textAnchor="middle" className="mono" style={{ fill: SOFT, fontSize: 11 }}>8 × 600 = 4800</text>
-      <text x="60" y="320" className="mono" style={{ fill: SOFT, fontSize: 11 }}>316L · SEE TABLE 2</text>
+      {/* Dimensions: bolt pitch and flange length. */}
+      <g style={line(SOFT, 0.8)}>
+        <line x1={bx(1)} y1="298" x2={bx(9)} y2="298" />
+        <line x1={bx(1)} y1="291" x2={bx(1)} y2="305" />
+        <line x1={bx(9)} y1="291" x2={bx(9)} y2="305" />
+        <line x1={AFT} y1="320" x2={FWD} y2="320" />
+        <line x1={AFT} y1="313" x2={AFT} y2="327" />
+        <line x1={FWD} y1="313" x2={FWD} y2="327" />
+      </g>
+      <text x={(bx(1) + bx(9)) / 2} y="293" textAnchor="middle" className="mono" style={{ fill: SOFT, fontSize: 11 }}>8 × 200 = 1600</text>
+      <text x="300" y="315" textAnchor="middle" className="mono" style={{ fill: SOFT, fontSize: 11 }}>FLANGE 1850</text>
+      <text x="40" y="372" className="mono" style={{ fill: SOFT, fontSize: 11 }}>316L · SEE TABLE 2</text>
 
       {/* Revision triangle */}
-      <path d="M470,300 L486,328 L454,328 Z" style={line(INK, 1.2)} />
-      <text x="470" y="324" textAnchor="middle" className="mono" style={{ fill: INK, fontSize: 12 }}>D</text>
+      <path d="M580,352 L596,380 L564,380 Z" style={line(INK, 1.2)} />
+      <text x="580" y="376" textAnchor="middle" className="mono" style={{ fill: INK, fontSize: 12 }}>D</text>
 
       {/* Title block */}
       <g>
@@ -428,7 +445,7 @@ const Drawing = () => {
         <text x="630" y="346" className="mono" style={{ fill: INK, fontSize: 12, fontWeight: 600 }}>S/Y TESSERA · KEEL ATTACHMENT</text>
         <text x="630" y="370" className="mono" style={{ fill: INK, fontSize: 12 }}>DWG-104</text>
         <text x="810" y="370" className="mono" style={{ fill: INK, fontSize: 12 }}>REV D</text>
-        <text x="910" y="370" className="mono" style={{ fill: INK, fontSize: 12 }}>1:25</text>
+        <text x="910" y="370" className="mono" style={{ fill: INK, fontSize: 12 }}>1:10</text>
         <text x="630" y="396" className="mono" style={{ fill: SOFT, fontSize: 11 }}>03.03.2025 · APPROVED</text>
         <text x="810" y="396" className="mono" style={{ fill: SOFT, fontSize: 11 }}>SHEET 1/1</text>
         <text x="910" y="396" className="mono" style={{ fill: SOFT, fontSize: 11 }}>A3</text>
@@ -476,7 +493,7 @@ const PartPanel = ({ dwgRef, active }: { dwgRef: RefObject<HTMLDivElement>; acti
       <p className="label text-[10px]">Part · safety-critical</p>
     </div>
     <p className="serif mb-1 text-2xl font-semibold">Keel bolts (9)</p>
-    <p className="soft mb-4 text-[13px]">Keel · keel sump, frames 14–22</p>
+    <p className="soft mb-4 text-[13px]">Keel · keel sump, frames 16–18</p>
     <Row k="Finding" delay={150}>
       NCR-2026-001 · Bolt #4 corroded beyond section limit <Tag tone="mark">High</Tag>
     </Row>
@@ -505,9 +522,9 @@ const DrawingPanel = () => (
   <div key="drawing" className="twin-panel">
     <p className="label mb-1 text-[10px]">Drawing · opened on the part</p>
     <p className="serif mb-1 text-2xl font-semibold">DWG-104</p>
-    <p className="soft mb-4 text-[13px]">Keel attachment · sheet 1 of 1 · 1:25</p>
+    <p className="soft mb-4 text-[13px]">Keel attachment · sheet 1 of 1 · 1:10</p>
     <Row k="Marked" delay={150}>
-      <span className="mark">Keel bolts (9)</span> · frames 14–22
+      <span className="mark">Keel bolts (9)</span> · frames 16–18
     </Row>
     <Row k="Rev D" delay={300}>
       03 Mar 2025 · bolts and plates to 316L, Table 2 added <Tag tone="soft">Current</Tag>
