@@ -48,45 +48,29 @@ const MARK = "hsl(var(--mark))";
 const PAPER = "hsl(var(--paper))";
 const line = (stroke = INK, width = 1.2, fill = "none") => ({ stroke, strokeWidth: width, fill });
 
-// The boat is drawn as a general arrangement in profile, bow to the right, at
-// true proportion: 26.5 units to the metre, from the demo boat's LOA (32.4 m)
-// and draft (4.2 m) in the seed. Waterline at y 268, keel bulb at y 381. The
-// rig is taller than the frame (about 44 m), so the mast and stays run off the
-// top, as on a sheet that crops the rig.
+// The boat is drawn as a general arrangement in profile, bow to the right.
+// Its shell, rudder, keel fin and engine pod are the owner's NB-60 design
+// (university thesis, GA drawing 5 of 9), scaled to the demo boat: transom at
+// x 70, stem at x 920, waterline at y 268, keel bulb at the seed's draft of
+// 4.2 m (y 381). No lifelines. The interior is laid out for this hull around
+// the demo's five spaces. The rig is taller than the frame, so the mast and
+// stays run off the top, as on a sheet that crops the rig.
 const WL = 268;
 
 // The keel bolts, in the boat drawing's units (viewBox 1000 × 420): the point
 // the camera zooms on and the cursor clicks.
-const BOLTS = { x: 586, y: 305 };
+const BOLTS = { x: 460, y: 295 };
 const ZOOM = 2.2;
 
-// Sheer and hull. Reverse transom, near-plumb stem, canoe body, flat run aft.
+// Sheer and hull: near-straight sheer, vertical transom, plumb stem, shallow
+// canoe body.
 type Pt = [number, number];
-const SHEER: [Pt, Pt, Pt, Pt] = [[100, 214], [300, 212], [700, 208], [940, 198]];
-const HULL = "M100,214 C300,212 700,208 940,198 L936,266 C932,292 880,305 800,308 "
-  + "C640,313 420,313 300,303 C210,295 140,282 90,266 Z";
-
-// Height of the sheer at x, read off its Bézier (x rises with t, so bisect).
-const bez = (a: number, b: number, c: number, d: number, t: number) =>
-  (1 - t) ** 3 * a + 3 * (1 - t) ** 2 * t * b + 3 * (1 - t) * t ** 2 * c + t ** 3 * d;
-const sheerY = (x: number) => {
-  const [p0, p1, p2, p3] = SHEER;
-  let lo = 0, hi = 1;
-  for (let k = 0; k < 24; k++) {
-    const mid = (lo + hi) / 2;
-    if (bez(p0[0], p1[0], p2[0], p3[0], mid) < x) lo = mid; else hi = mid;
-  }
-  return bez(p0[1], p1[1], p2[1], p3[1], lo);
-};
-
-// Stanchions along the rail, 1.7 m apart; lifelines run through their tops.
-const STANCHIONS = Array.from({ length: 18 }, (_, i) => 124 + i * 45.5);
-const lifeline = (drop: number) =>
-  "M" + [106, ...STANCHIONS, 930].map((x) => `${x},${(sheerY(x) - drop).toFixed(1)}`).join(" L");
+const HULL = "M70,192 C400,190 700,187 920,182 L919,250 C912,266 890,276 848,281 "
+  + "C760,288 620,294 503,294 C400,294 250,284 70,268 Z";
 
 // The rig: the masthead is far above the frame, so each stay is the line to it,
 // cut at the top edge.
-const MAST_X = 592;
+const MAST_X = 500;
 const MASTHEAD: Pt = [MAST_X, -896];
 const toMasthead = (x: number, y: number) => {
   const xAtTop = x + (MASTHEAD[0] - x) * (y / (y - MASTHEAD[1]));
@@ -97,25 +81,25 @@ const toMasthead = (x: number, y: number) => {
 // [x, y]; the keel bolts are the eleventh and are drawn on their own. Keep
 // this in step with the seed: the panel says "11 parts".
 const PART_MARKERS: Array<[number, number]> = [
-  [418, 276], // Main engine
-  [394, 244], // Exhaust elbow
-  [330, 297], // Propeller shaft line
-  [307, 313], // Cutless bearing
-  [582, 342], // Keel
-  [MAST_X, 100], // Mast and standing rigging
-  [604, 207], // Starboard cap shroud chainplate
-  [682, 275], // House battery bank
-  [425, 308], // Engine raw-water seacock
-  [748, 307], // Galley sink seacock
+  [366, 268], // Main engine
+  [328, 224], // Exhaust elbow
+  [341, 309], // Propeller shaft line (in the pod)
+  [322, 309], // Cutless bearing
+  [460, 335], // Keel
+  [MAST_X, 90], // Mast and standing rigging
+  [514, 186], // Starboard cap shroud chainplate
+  [600, 278], // House battery bank
+  [376, 291], // Engine raw-water seacock
+  [414, 292], // Galley sink seacock
 ];
 
 // The demo boat's five spaces (migration 049), labelled where they are.
 const SPACES: Array<{ x: number; y: number; name: string }> = [
-  { x: 178, y: 246, name: "Lazarette" },
-  { x: 365, y: 230, name: "Engine room" },
-  { x: 630, y: 232, name: "Saloon" },
-  { x: 586, y: 283, name: "Keel sump" },
-  { x: 820, y: 178, name: "Deck" },
+  { x: 115, y: 230, name: "Lazarette" },
+  { x: 362, y: 239, name: "Engine room" },
+  { x: 250, y: 212, name: "Saloon" },
+  { x: 460, y: 280, name: "Keel sump" },
+  { x: 840, y: 172, name: "Deck" },
 ];
 
 // Line weights, heaviest first: hull, structure, gear, joinery, thin lines.
@@ -126,55 +110,37 @@ const halo = { stroke: PAPER, strokeWidth: 4, paintOrder: "stroke" as const, str
 
 // ─── The boat ────────────────────────────────────────────────────────────────
 
-// Below the waterline, and on deck: what you see of the boat from outside.
+// What you see of the boat from outside: coachroof, doghouse, sprit, hull.
 const Outside = ({ open }: { open: boolean }) => (
   <g>
     {/* Antifouling below the waterline and the boot top, on the closed hull. */}
     <g clipPath="url(#twin-hull)" className="twin-fade" style={{ opacity: open ? 0 : 1 }}>
-      <rect x="0" y={WL} width="1000" height="60" style={{ fill: MARK, fillOpacity: 0.09 }} />
+      <rect x="0" y={WL} width="1000" height="40" style={{ fill: MARK, fillOpacity: 0.09 }} />
       <line x1="0" y1={WL - 4} x2="1000" y2={WL - 4} style={line(SOFT, W.joinery)} />
       {/* Cove stripe, under the sheer. */}
-      <path d="M118,222 C300,220.5 700,216.5 926,207.5" style={line(SOFT, W.fine)} />
+      <path d="M78,200 C400,198 700,195 912,190" style={line(SOFT, W.fine)} />
     </g>
 
-    {/* Hull windows: the saloon's long lights and the cabins' ports. */}
-    <g className="twin-fade" style={{ opacity: open ? 0.12 : 1 }}>
-      <rect x="500" y="225" width="148" height="6" rx="3" style={line(INK, W.joinery, "hsl(var(--ink) / 0.14)")} />
-      {[549, 599].map((x) => <line key={x} x1={x} y1="225" x2={x} y2="231" style={line(INK, W.fine)} />)}
-      {[760, 812, 858].map((x) => <ellipse key={x} cx={x} cy="225" rx="6" ry="2.6" style={line(INK, W.joinery, "hsl(var(--ink) / 0.14)")} />)}
+    {/* Coachroof, from the cockpit forward, with its three side windows. */}
+    <path d="M160,190 L350,173 L768,173 L774,182" style={line(INK, W.heavy, PAPER)} />
+    <g className="twin-fade" style={{ opacity: open ? 0.25 : 1 }}>
+      {[238, 275, 313].map((x) => (
+        <rect key={x} x={x} y="179" width="23" height="6" rx="1.5" style={line(INK, W.joinery, "hsl(var(--ink) / 0.14)")} />
+      ))}
     </g>
+    {/* Doghouse over the companionway, swept forward to the mast. */}
+    <path d="M349,173 L349,143 C420,144 510,152 578,170 L578,173" style={line(INK, W.heavy, PAPER)} />
+    <path d="M357,150 L357,166 L540,166 C500,158 430,151 357,150 Z" style={line(SOFT, W.joinery, "hsl(var(--ink) / 0.1)")} />
 
-    {/* Deckhouse, with its window band. */}
-    <path d="M460,211 L478,191 L716,186 C738,187 756,196 772,205" style={line(INK, W.heavy, PAPER)} />
-    <path d="M489,198 L497,192 L708,189.5 C722,190.5 734,194.5 744,199 Z" style={line(SOFT, W.joinery, "hsl(var(--ink) / 0.12)")} />
-    {[560, 630, 690].map((x) => <line key={x} x1={x} y1="190.5" x2={x} y2="199" style={line(SOFT, W.fine)} />)}
+    {/* Toe rail and foredeck hatches. No lifelines. */}
+    <path d="M70,189 C400,187 700,184 920,179" style={line(SOFT, W.fine)} />
+    <rect x="796" y="178.5" width="24" height="3" style={line(INK, W.joinery, PAPER)} />
+    <rect x="852" y="177" width="16" height="3" style={line(INK, W.joinery, PAPER)} />
 
-    {/* Cockpit coaming and twin helms. */}
-    <path d="M300,211 L300,203 L460,203" style={line(INK, W.gear)} />
-    {[198, 212].map((x, k) => (
-      <g key={x} style={{ opacity: k ? 0.5 : 1 }}>
-        <line x1={x} y1="212" x2={x} y2="195" style={line(INK, W.gear)} />
-        <ellipse cx={x} cy="193" rx="2.2" ry="13" style={line(INK, W.gear)} />
-      </g>
-    ))}
-
-    {/* Toe rail, deck hatches, stanchions, lifelines, pulpit and pushpit. */}
-    <path d="M100,211 C300,209 700,205 940,195" style={line(SOFT, W.fine)} />
-    <rect x="818" y="199.5" width="26" height="3" style={line(INK, W.joinery, PAPER)} />
-    <rect x="872" y="197" width="18" height="3" style={line(INK, W.joinery, PAPER)} />
-    <g style={line(SOFT, W.fine)}>
-      {STANCHIONS.map((x) => <line key={x} x1={x} y1={sheerY(x) - 2} x2={x} y2={sheerY(x) - 17} />)}
-      <path d={lifeline(17)} />
-      <path d={lifeline(9)} />
-      <path d={`M106,${sheerY(106) - 17} L104,212`} />
-      <path d={`M930,${sheerY(930) - 17} C936,${sheerY(930) - 17} 938,${sheerY(930) - 8} 938,198`} />
-    </g>
-
-    {/* Anchor on its roller at the stem. */}
+    {/* Bowsprit, and the anchor in its recess at the stem. */}
+    <path d="M920,186 L986,189 L922,218 Z" style={line(INK, W.heavy, PAPER)} />
     <g style={line(INK, W.joinery)}>
-      <line x1="934" y1="204" x2="952" y2="204" />
-      <line x1="950" y1="204" x2="950" y2="216" />
-      <path d="M945,213 Q950,219 955,213" />
+      <path d="M894,206 L914,220 M906,214 L900,224 M896,220 Q900,228 908,224" />
     </g>
   </g>
 );
@@ -182,20 +148,19 @@ const Outside = ({ open }: { open: boolean }) => (
 // The rig, cut by the top of the frame.
 const Rig = ({ open }: { open: boolean }) => (
   <g className="twin-fade" style={{ opacity: open ? 0.45 : 1 }}>
-    {/* Stays and shrouds. */}
-    <line {...toMasthead(936, 197)} style={line(INK, W.joinery)} />
-    <line {...toMasthead(106, 212)} style={line(INK, W.joinery)} />
-    <rect x="113" y="176" width="3" height="16" transform="rotate(23 114 184)" style={line(INK, W.fine, PAPER)} />
-    <line {...toMasthead(604, 207)} style={line(SOFT, W.fine)} />
-    <line x1="618" y1="208" x2="602" y2="0" style={line(SOFT, W.fine)} />
-    <line x1="568" y1="209" x2="584" y2="0" style={line(SOFT, W.fine)} />
+    {/* Forestay to the stem, backstay to the transom, shrouds to the chainplates. */}
+    <line {...toMasthead(920, 182)} style={line(INK, W.joinery)} />
+    <line {...toMasthead(74, 191)} style={line(INK, W.joinery)} />
+    <line {...toMasthead(514, 187)} style={line(SOFT, W.fine)} />
+    <line x1="530" y1="187" x2="510" y2="0" style={line(SOFT, W.fine)} />
+    <line x1="478" y1="188" x2="492" y2="0" style={line(SOFT, W.fine)} />
 
-    {/* Mast, through the deckhouse roof; boom with the main furled in it. */}
-    <path d={`M${MAST_X - 5},0 L${MAST_X + 5},0 L${MAST_X + 5},187 L${MAST_X - 5},187 Z`} style={line(INK, W.heavy, PAPER)} />
-    <path d="M587,139 L352,142 Q348,145 352,148 L587,147 Z" style={line(INK, W.heavy, PAPER)} />
-    <line x1="587" y1="143" x2="362" y2="145" style={line(SOFT, W.fine)} />
-    <line x1="588" y1="176" x2="546" y2="146" style={line(INK, W.joinery)} />
-    <path d="M356,148 L352,203 L364,148 M344,203 L362,203" style={line(SOFT, W.fine)} />
+    {/* Mast, stepped through the coachroof; boom over the cockpit. */}
+    <path d={`M${MAST_X - 5},0 L${MAST_X + 5},0 L${MAST_X + 5},173 L${MAST_X - 5},173 Z`} style={line(INK, W.heavy, PAPER)} />
+    <path d="M495,118 L118,123 Q114,126 118,129 L495,127 Z" style={line(INK, W.heavy, PAPER)} />
+    <line x1="495" y1="122.5" x2="128" y2="126" style={line(SOFT, W.fine)} />
+    <line x1="496" y1="160" x2="456" y2="127" style={line(INK, W.joinery)} />
+    <path d="M136,129 L132,191 L144,129 M124,191 L142,191" style={line(SOFT, W.fine)} />
   </g>
 );
 
@@ -203,102 +168,115 @@ const Rig = ({ open }: { open: boolean }) => (
 const Inside = ({ open }: { open: boolean }) => (
   <g clipPath="url(#twin-hull)" className="twin-fade" style={{ opacity: open ? 1 : 0 }}>
     {/* Watertight bulkheads (heavier) and joinery bulkheads. */}
-    {[275, 455, 880].map((x) => <line key={x} x1={x} y1="180" x2={x} y2="330" style={line(INK, W.gear)} />)}
-    {[700, 790].map((x) => <line key={x} x1={x} y1="180" x2={x} y2="258" style={line(SOFT, W.joinery)} />)}
+    {[160, 488, 759].map((x) => <line key={x} x1={x} y1="170" x2={x} y2="300" style={line(INK, W.gear)} />)}
+    {[324, 395, 626, 675].map((x) => <line key={x} x1={x} y1="175" x2={x} y2="266" style={line(SOFT, W.joinery)} />)}
 
-    {/* Soles: engine-room walkway, and the main sole from saloon to forepeak. */}
-    <line x1="275" y1="294" x2="455" y2="294" style={line(SOFT, W.joinery)} />
-    <line x1="455" y1="258" x2="880" y2="258" style={line(INK, W.gear)} />
+    {/* Soles: main sole from saloon to forward cabin; forepeak a step up. */}
+    <line x1="160" y1="266" x2="759" y2="266" style={line(INK, W.gear)} />
+    <line x1="759" y1="255" x2="910" y2="255" style={line(SOFT, W.joinery)} />
 
-    {/* Lazarette: a locker shelf, the rudder stock and its quadrant. */}
-    <line x1="110" y1="258" x2="242" y2="258" style={line(SOFT, W.joinery)} />
-    <line x1="263" y1="298" x2="259" y2="236" style={line(INK, W.gear)} strokeDasharray="5 3" />
-    <path d="M249,242 A11,11 0 0 1 269,242 L259,236 Z" style={line(INK, W.joinery, PAPER)} />
+    {/* Lazarette: the tender, stowed; the rudder stock. */}
+    <rect x="76" y="239" width="80" height="18" rx="9" style={line(INK, W.joinery, PAPER)} />
+    <path d="M86,248 L146,248 M100,239 L100,257 M126,239 L126,257" style={line(SOFT, W.fine)} />
+    <line x1="99" y1="272" x2="99" y2="259" style={line(INK, W.gear)} strokeDasharray="4 3" />
 
-    {/* Engine room: generator, main engine with gearbox, exhaust, tank below. */}
+    {/* Saloon: settee with lockers under, cushions, a shelf above. */}
+    <path d="M172,266 L172,224 Q172,221 175,221 L181,221 L181,238 L318,238 L318,266" style={line(INK, W.joinery, PAPER)} />
+    <rect x="181" y="232" width="137" height="6" style={line(SOFT, W.fine, "url(#twin-hatch)")} />
+    {[208, 236, 264, 292].map((x) => <line key={x} x1={x} y1="238" x2={x} y2="266" style={line(SOFT, W.fine)} />)}
+    <line x1="166" y1="218" x2="318" y2="218" style={line(SOFT, W.joinery)} strokeDasharray="2 2" />
+
+    {/* Engine room: the engine on its pod, exhaust, and the companionway over it. */}
     <g style={line(INK, W.gear, "hsl(var(--paper-2))")}>
-      <rect x="290" y="270" width="44" height="20" rx="1.5" />
-      <rect x="296" y="262" width="30" height="8" rx="1.5" />
-      <rect x="380" y="262" width="68" height="28" rx="2" />
-      <rect x="388" y="253" width="52" height="9" rx="2" />
-      <rect x="368" y="266" width="12" height="22" rx="1" />
-      <rect x="356" y="274" width="12" height="13" rx="1" />
+      <rect x="338" y="252" width="50" height="32" rx="2" />
+      <rect x="344" y="245" width="40" height="7" rx="2" />
+      <rect x="326" y="266" width="12" height="22" rx="1" />
     </g>
-    <line x1="392" y1="262" x2="440" y2="262" style={line(SOFT, W.fine)} />
-    {[392, 404, 416, 428].map((x) => <line key={x} x1={x} y1="266" x2={x} y2="286" style={line(SOFT, W.fine)} />)}
-    <line x1="376" y1="292" x2="452" y2="292" style={line(INK, W.gear)} />
-    <path d="M394,253 L394,244 Q394,238 388,238 L360,238 L360,226" style={line(INK, W.gear)} />
-    <path d="M425,309 L425,300 M420,303 L430,297 M420,297 L430,303" style={line(INK, W.joinery)} />
+    {[350, 362, 374].map((x) => <line key={x} x1={x} y1="256" x2={x} y2="280" style={line(SOFT, W.fine)} />)}
+    <line x1="330" y1="288" x2="392" y2="288" style={line(INK, W.gear)} />
+    <path d="M340,245 L340,238 Q340,233 334,233 L328,233 L328,222" style={line(INK, W.gear)} />
+    <path d="M376,293 L376,286 M371,289 L381,283 M371,283 L381,289" style={line(INK, W.joinery)} />
+    <path d="M347,176 L404,266" style={line(INK, W.joinery)} />
+    {[190, 204, 218, 232, 246].map((y, k) => (
+      <line key={y} x1={356 + k * 8.9} y1={y} x2={368 + k * 8.9} y2={y} style={line(INK, W.joinery)} />
+    ))}
 
-    {/* Saloon: companionway, settee, table, chart table; the keel-stepped mast. */}
-    <path d="M462,212 L500,258" style={line(INK, W.joinery)} />
-    {[221, 232, 243].map((y, k) => <line key={y} x1={469 + k * 9} y1={y} x2={483 + k * 9} y2={y} style={line(INK, W.joinery)} />)}
-    <path d="M506,258 L506,229 Q506,226 509,226 L515,226 L515,244 L562,244 L562,258" style={line(INK, W.joinery, PAPER)} />
-    <path d="M572,242 L628,242 M600,242 L600,258 M590,258 L610,258" style={line(INK, W.joinery)} />
-    <path d="M652,240 L696,240 L696,258 M662,240 L662,258" style={line(INK, W.joinery)} />
-    <rect x="664" y="223" width="26" height="13" rx="1" style={line(SOFT, W.joinery)} />
+    {/* Galley: counter, sink, oven, cupboards; a shelf above. */}
+    <path d="M398,227 L486,227 M398,227 L398,266 M432,227 L432,266 M462,227 L462,266" style={line(INK, W.joinery)} />
+    <path d="M406,227 L406,231 L420,231 L420,227" style={line(INK, W.joinery)} />
+    <rect x="436" y="234" width="22" height="22" rx="1" style={line(INK, W.joinery)} />
+    <line x1="440" y1="240" x2="454" y2="240" style={line(SOFT, W.fine)} />
+    <line x1="400" y1="192" x2="484" y2="192" style={line(SOFT, W.joinery)} />
+    <line x1="414" y1="231" x2="414" y2="291" style={line(SOFT, W.fine)} strokeDasharray="3 3" />
+
+    {/* Under the galley sole: the keel sump and its floor. */}
+    <line x1="430" y1="284" x2="490" y2="284" style={line(INK, W.gear)} />
+
+    {/* The keel-stepped mast, down to the hull. */}
     <g style={line(SOFT, W.joinery)} strokeDasharray="4 3">
-      <line x1={MAST_X - 5} y1="190" x2={MAST_X - 5} y2="296" />
-      <line x1={MAST_X + 5} y1="190" x2={MAST_X + 5} y2="296" />
+      <line x1={MAST_X - 5} y1="176" x2={MAST_X - 5} y2="294" />
+      <line x1={MAST_X + 5} y1="176" x2={MAST_X + 5} y2="294" />
     </g>
 
-    {/* Under the saloon sole: water tank aft, keel floors, battery bank forward. */}
-    <rect x="462" y="264" width="42" height="40" style={line(SOFT, W.joinery, "url(#twin-hatch)")} />
-    <line x1="510" y1="296" x2="662" y2="296" style={line(INK, W.gear)} />
-    <rect x="666" y="266" width="32" height="18" style={line(INK, W.joinery, "hsl(var(--paper-2))")} />
-    {[674, 682, 690].map((x) => <line key={x} x1={x} y1="266" x2={x} y2="284" style={line(SOFT, W.fine)} />)}
+    {/* Guest cabin: berth with drawers, lockers above. Battery bank under the sole. */}
+    <rect x="512" y="243" width="104" height="8" rx="2" style={line(INK, W.joinery, PAPER)} />
+    <path d="M512,251 L512,266 M616,251 L616,266" style={line(INK, W.joinery)} />
+    {[530, 572].map((x) => <rect key={x} x={x} y="255" width="24" height="6" rx="1" style={line(SOFT, W.joinery)} />)}
+    {[540, 580].map((x) => <rect key={x} x={x} y="180" width="34" height="9" rx="2" style={line(SOFT, W.joinery)} />)}
+    <rect x="584" y="270" width="32" height="16" style={line(INK, W.joinery, "hsl(var(--paper-2))")} />
+    {[592, 600, 608].map((x) => <line key={x} x1={x} y1="270" x2={x} y2="286" style={line(SOFT, W.fine)} />)}
 
-    {/* Galley: counter with sink, cupboards, lockers above. */}
-    <path d="M704,238 L786,238 L786,258 M704,238 L704,258 M731,238 L731,258 M758,238 L758,258" style={line(INK, W.joinery)} />
-    <path d="M736,238 L736,242 L752,242 L752,238" style={line(INK, W.joinery)} />
-    <rect x="708" y="212" width="74" height="12" style={line(SOFT, W.joinery)} />
-    <line x1="748" y1="242" x2="748" y2="306" style={line(SOFT, W.fine)} strokeDasharray="3 3" />
+    {/* Head: mirror, basin, WC. */}
+    <rect x="640" y="198" width="14" height="18" style={line(SOFT, W.joinery)} />
+    <path d="M638,232 Q647,242 656,232 Z M647,238 L647,266" style={line(INK, W.joinery)} />
+    <path d="M660,266 L660,256 L672,256 Q674,262 670,266" style={line(INK, W.joinery)} />
 
-    {/* Guest cabin: berth and hanging locker. Forepeak: chain locker. */}
-    <rect x="804" y="240" width="70" height="8" rx="2" style={line(INK, W.joinery, PAPER)} />
-    <path d="M804,248 L804,258 M874,248 L874,258 M794,214 L794,258" style={line(INK, W.joinery)} />
-    <path d="M884,262 L930,262" style={line(SOFT, W.joinery)} />
-    <path d="M906,206 L906,250 M900,250 Q906,258 912,250 Q906,244 900,250" style={line(SOFT, W.joinery)} />
+    {/* Forward cabin: wardrobe. Forepeak: sail locker and ladder to the hatch. */}
+    <path d="M716,226 L756,226 L756,266 M716,226 L716,266 M736,226 L736,266" style={line(INK, W.joinery)} />
+    <path d="M839,184 L839,255" style={line(INK, W.joinery)} />
+    {[194, 206, 218, 230, 242].map((y) => <line key={y} x1="833" y1={y} x2="845" y2={y} style={line(INK, W.joinery)} />)}
   </g>
 );
 
-// Keel and bulb, spade rudder, shaft, bracket and propeller.
+// Keel fin and bulb, rudder at the transom, and the engine's pod drive.
 const Appendages = () => (
   <g>
-    <path d="M512,311 L660,311 L626,366 L558,366 Z" style={line(INK, W.hull, PAPER)} />
-    <path d="M500,371 C530,363 600,361 646,363 C664,364 668,379 646,381 C600,383 530,380 500,371 Z" style={line(INK, W.hull, PAPER)} />
-    <line x1="508" y1="371.5" x2="656" y2="371.5" style={line(SOFT, W.fine)} strokeDasharray="10 3 2 3" />
-    <path d="M226,295 L266,299 C266,325 262,345 256,352 C250,356 240,356 236,352 C231,335 228,315 226,295 Z" style={line(INK, W.hull, PAPER)} />
-    <line x1="263" y1="299" x2="257" y2="350" style={line(SOFT, W.fine)} strokeDasharray="6 3" />
-    <line x1="356" y1="282" x2="302" y2="314" style={line(INK, W.heavy)} />
-    <path d="M321,304 L309,313 M313,303 L307,312" style={line(INK, W.gear)} />
-    <ellipse cx="300" cy="315" rx="2.6" ry="10" style={line(INK, W.gear, PAPER)} />
+    <path d="M437,293 L483,293 L483,366 L437,366 Z" style={line(INK, W.hull, PAPER)} />
+    <path d="M400,372 C420,364 470,363 508,364 C526,365 530,379 508,381 C470,383 420,380 400,372 Z" style={line(INK, W.hull, PAPER)} />
+    <line x1="408" y1="372.5" x2="520" y2="372.5" style={line(SOFT, W.fine)} strokeDasharray="10 3 2 3" />
+    <path d="M84,271 L114,273 C113,300 112,325 108,335 C104,341 96,341 92,335 C88,318 86,295 84,271 Z" style={line(INK, W.hull, PAPER)} />
+    <line x1="99" y1="272" x2="99" y2="336" style={line(SOFT, W.fine)} strokeDasharray="6 3" />
+    {/* Pod: leg under the engine's gearbox, lower unit, propeller aft. */}
+    <path d="M327,288 L340,288 L339,305 L328,305 Z" style={line(INK, W.gear, PAPER)} />
+    <path d="M322,305 L346,305 Q352,309 346,313 L322,313 Z" style={line(INK, W.gear, PAPER)} />
+    <ellipse cx="318" cy="309" rx="2.4" ry="9" style={line(INK, W.gear, PAPER)} />
   </g>
 );
 
 // Waterline, dimensions and the sheet's own notes. The words hide on phones,
 // where they would be too small to read (twin-space-label, landing.css).
-const Notes = () => (
-  <g className="mono" style={{ fill: SOFT, fontSize: 10 }}>
+const Notes = ({ selected }: { selected: boolean }) => (
+  // The words fade while zoomed on the part, where they would come up large.
+  <g className="mono twin-fade" style={{ fill: SOFT, fontSize: 10, fillOpacity: selected ? 0 : 1 }}>
     <line x1="20" y1={WL} x2="980" y2={WL} style={line(SOFT, W.fine)} strokeDasharray="14 4 2 4" />
     <text x="22" y={WL - 5} className="twin-space-label">DWL</text>
     {/* LOA, under the boat. */}
     <g style={line(SOFT, W.fine)}>
-      <line x1="90" y1="404" x2="940" y2="404" />
-      <line x1="90" y1="398" x2="90" y2="410" />
-      <line x1="940" y1="398" x2="940" y2="410" />
-      <line x1="90" y1="272" x2="90" y2="398" strokeDasharray="2 4" />
-      <line x1="940" y1="270" x2="940" y2="398" strokeDasharray="2 4" />
+      <line x1="70" y1="404" x2="920" y2="404" />
+      <line x1="70" y1="398" x2="70" y2="410" />
+      <line x1="920" y1="398" x2="920" y2="410" />
+      <line x1="70" y1="272" x2="70" y2="398" strokeDasharray="2 4" />
+      <line x1="920" y1="256" x2="920" y2="398" strokeDasharray="2 4" />
     </g>
-    <text x="300" y="399" textAnchor="middle" className="twin-space-label">LOA 32.40 M</text>
+    <text x="250" y="399" textAnchor="middle" className="twin-space-label">LOA 32.40 M</text>
     {/* Draft, at the bow. */}
     <g style={line(SOFT, W.fine)}>
       <line x1="972" y1={WL} x2="972" y2="381" />
       <line x1="966" y1="381" x2="978" y2="381" />
-      <line x1="668" y1="381" x2="964" y2="381" strokeDasharray="2 4" />
+      <line x1="532" y1="381" x2="964" y2="381" strokeDasharray="2 4" />
     </g>
     <text x="964" y="330" textAnchor="end" className="twin-space-label">T 4.20 M</text>
-    <text x="22" y="330" className="twin-space-label">PROFILE · GENERAL ARRANGEMENT</text>
+    <text x="130" y="336" className="twin-space-label">PROFILE · GENERAL ARRANGEMENT</text>
   </g>
 );
 
@@ -322,7 +300,7 @@ const Boat = ({ open, selected, hover, boltsRef }: {
       transform: selected ? `scale(${ZOOM})` : "none",
       transformOrigin: `${BOLTS.x}px ${BOLTS.y}px`,
     }}>
-      <Notes />
+      <Notes selected={selected} />
       <Rig open={open} />
       <Appendages />
 
@@ -350,19 +328,20 @@ const Boat = ({ open, selected, hover, boltsRef }: {
         </g>
       ))}
 
-      {/* The keel bolts: the part this demo opens. One per floor, FR 14 to 22, 600 mm apart as on DWG-104. */}
+      {/* The keel bolts: the part this demo opens. Nine, through the sump floor
+          into the fin's head. */}
       <g ref={boltsRef} className="twin-fade" style={{ opacity: open ? 1 : 0 }}>
         {Array.from({ length: 9 }, (_, i) => {
-          const x = 522 + i * 16;
+          const x = 440 + i * 5;
           const red = selected || hover;
           return (
             <g key={i}>
-              <line x1={x} y1="290" x2={x} y2="324" style={line(red ? MARK : INK, red ? 1.8 : 1.2)} />
-              <rect x={x - 3} y="287" width="6" height="3" style={line(red ? MARK : INK, W.joinery, PAPER)} />
+              <line x1={x} y1="286" x2={x} y2="306" style={line(red ? MARK : INK, red ? 1.6 : 1.1)} />
+              <rect x={x - 1.8} y="284" width="3.6" height="2" style={line(red ? MARK : INK, W.fine, PAPER)} />
             </g>
           );
         })}
-        <rect x="512" y="281" width="148" height="48" rx="2" className="twin-fade"
+        <rect x="432" y="278" width="56" height="33" rx="2" className="twin-fade"
           style={{ ...line(MARK, 1.2), opacity: hover || selected ? 1 : 0 }} strokeDasharray="4 3" />
       </g>
     </g>
@@ -372,8 +351,8 @@ const Boat = ({ open, selected, hover, boltsRef }: {
 
     {/* Hover label, outside the zoom so it keeps its size. */}
     <g className="twin-fade" style={{ opacity: hover && !selected ? 1 : 0 }}>
-      <rect x={BOLTS.x - 74} y="240" width="148" height="28" rx="2" style={line(INK, 1, INK)} />
-      <text x={BOLTS.x} y="259" textAnchor="middle" className="mono" style={{ fill: PAPER, fontSize: 13 }}>
+      <rect x={BOLTS.x - 74} y="232" width="148" height="28" rx="2" style={line(INK, 1, INK)} />
+      <text x={BOLTS.x} y="251" textAnchor="middle" className="mono" style={{ fill: PAPER, fontSize: 13 }}>
         Keel bolts (9)
       </text>
     </g>
