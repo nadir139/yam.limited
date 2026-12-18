@@ -49,7 +49,7 @@ if (!/assets\/index-[\w-]+\.js/.test(html)) {
 // they go missing is somebody deleting them — but they are also the only thing
 // about YAM that a crawler which does not run JavaScript can read, so their
 // absence should not be a silent one.
-for (const file of ['dist/robots.txt', 'dist/sitemap.xml', 'dist/llms.txt']) {
+for (const file of ['dist/robots.txt', 'dist/sitemap.xml', 'dist/llms.txt', 'dist/404.html', 'dist/shell.html']) {
   if (!existsSync(file)) fail(`${file} is missing from the build output.`)
 }
 
@@ -57,4 +57,4 @@ if (!readFileSync(INDEX, 'utf8').includes('application/ld+json')) {
   fail('dist/index.html has no JSON-LD block. Structured data was dropped.')
 }
 
-console.log('  ✓ Build output verified: hashed bundle, robots, sitemap, llms.txt, JSON-LD.')
+console.log('  ✓ Build output verified: hashed bundle, robots, sitemap, llms.txt, 404, shell, JSON-LD.')
