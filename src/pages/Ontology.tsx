@@ -16,6 +16,7 @@ import Navbar from '@/components/Navbar'
 import Footer from '@/components/Footer'
 import ObjectGraph from '@/components/ontology/ObjectGraph'
 import '@/components/landing/landing.css'
+import { usePageMeta } from '@/seo/usePageMeta'
 import {
   CARDINALITY_LABEL,
   FALLBACK_ONTOLOGY,
@@ -52,6 +53,7 @@ function StatPill({ icon: Icon, children }: { icon: typeof Database; children: R
 // ─── Page ────────────────────────────────────────────────────────────────────
 
 export default function Ontology() {
+  usePageMeta('/ontology')
   const [snapshot, setSnapshot] = useState<OntologySnapshot>(FALLBACK_ONTOLOGY)
   const [hovered, setHovered] = useState<string | null>(null)
   const [pinned, setPinned] = useState<string | null>(null)

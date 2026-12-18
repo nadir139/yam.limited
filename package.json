@@ -7,7 +7,7 @@
     "dev": "vite",
     "prebuild": "node scripts/preflight.mjs && npm run typecheck",
     "build": "vite build",
-    "postbuild": "node scripts/verify-build.mjs",
+    "postbuild": "node scripts/prerender-meta.mjs && node scripts/verify-build.mjs",
     "build:dev": "vite build --mode development",
     "lint": "eslint .",
     "typecheck": "tsc -p tsconfig.app.json --noEmit",
