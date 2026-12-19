@@ -1,6 +1,7 @@
-// Sending logbook writes now, or keeping them for later (offline mode).
+// Sending logbook and refit writes now, or keeping them for later (offline
+// mode, migrations 038 and 056).
 //
-// sendOrQueue() is what a logbook page calls to write: with signal it sends
+// sendOrQueue() is what a page calls to write: with signal it sends
 // at once, exactly as before; without (or when the request dies on the way)
 // it keeps the write in the outbox and says so. flushOutbox() sends what is
 // kept, oldest first, when the signal is back.
@@ -19,7 +20,52 @@ const SENDERS: Record<OutboxKind, Sender> = {
   service: (p, x) => db.recordService(p, x as unknown as db.ServiceInput),
   rest: (p, x) => db.recordRest(p, x as unknown as Parameters<typeof db.recordRest>[1]),
   orb: (p, x) => db.addOrbEntry(p, x as unknown as db.OrbInput),
+  // Refit writes (migration 056): each Action takes the client id and
+  // returns its first answer when the same write arrives again.
+  ncr: (p, x) => db.raiseDefect(p, x as unknown as Parameters<typeof db.raiseDefect>[1]),
+  ncr_status: (_p, x) => {
+    const v = x as unknown as NcrStatusPayload
+    return db.updateDefectStatus(v.id, v.status, v.closedDate, v.notes, v.clientId)
+  },
+  inspection_result: (_p, x) => {
+    const v = x as unknown as InspectionResultPayload
+    return db.recordInspectionResult(v.id, v.result, v.notes, v.actualDate, v.clientId)
+  },
 }
+
+/** What a kept NCR status change holds. */
+export interface NcrStatusPayload {
+  id: string
+  status: Parameters<typeof db.updateDefectStatus>[1]
+  closedDate: string | null
+  notes: string | null
+  clientId: string
+}
+
+/** What a kept inspection result holds. */
+export interface InspectionResultPayload {
+  id: string
+  result: Parameters<typeof db.recordInspectionResult>[1]
+  notes: string | null
+  actualDate: string | null
+  clientId: string
+}
+
+// Everything a refit write can move: an NCR can raise a change order and an
+// approval, and a closure posts to the NCR's thread.
+const REFIT_KEYS = [
+  'defects',
+  'defect',
+  'change-orders',
+  'change-order',
+  'approvals',
+  'inspections',
+  'work-packages',
+  'work-package',
+  'project',
+  'events',
+  'messages',
+]
 
 /** The query keys a sent write changes, so the pages refresh. */
 export const KEYS_FOR: Record<OutboxKind, string[]> = {
@@ -29,6 +75,9 @@ export const KEYS_FOR: Record<OutboxKind, string[]> = {
   service: ['maintenance', 'log-entries', 'events'],
   rest: ['rest', 'events'],
   orb: ['orb', 'log-entries', 'events'],
+  ncr: REFIT_KEYS,
+  ncr_status: REFIT_KEYS,
+  inspection_result: REFIT_KEYS,
 }
 
 export async function sendOrQueue<T>(args: {

@@ -814,7 +814,12 @@ export interface CascadeResult {
  */
 export async function raiseDefect(
   projectId: string,
-  input: DefectInput,
+  input: DefectInput & {
+    /** The device's id for this write: a resend returns the first NCR (migration 056). */
+    clientId?: string
+    /** The device's date when it was found; the server's date when omitted. */
+    discovered_date?: string | null
+  },
 ): Promise<CascadeResult> {
   const { data, error } = await supabase.rpc('action_raise_defect', {
     p_project_id: projectId,
@@ -830,6 +835,8 @@ export async function raiseDefect(
     p_schedule_impact_days: input.schedule_impact_days,
     p_work_package_id: input.work_package_id,
     p_inspection_event_id: input.inspection_event_id,
+    p_client_id: input.clientId ?? null,
+    p_discovered_date: input.discovered_date ?? null,
   })
   const result = unwrap(data, error, 'Raise defect') as {
     defect: DefectRecord
@@ -857,12 +864,15 @@ export async function updateDefectStatus(
   status: DefectRecord['status'],
   closedDate?: string | null,
   notes?: string | null,
+  /** The device's id for this write: a resend changes nothing twice (migration 056). */
+  clientId?: string | null,
 ): Promise<DefectRecord> {
   const { data, error } = await supabase.rpc('action_update_defect_status', {
     p_defect_id: id,
     p_status: status,
     p_closed_date: closedDate ?? null,
     p_notes: notes?.trim() || null,
+    p_client_id: clientId ?? null,
   })
   return unwrap(data, error, 'Update defect status') as DefectRecord
 }
@@ -907,12 +917,15 @@ export async function recordInspectionResult(
   result: InspectionEvent['result'],
   notes: string | null,
   actualDate: string | null,
+  /** The device's id for this write: a resend records nothing twice (migration 056). */
+  clientId?: string | null,
 ): Promise<InspectionEvent> {
   const { data, error } = await supabase.rpc('action_record_inspection_result', {
     p_inspection_id: id,
     p_result: result,
     p_notes: notes,
     p_actual_date: actualDate,
+    p_client_id: clientId ?? null,
   })
   return unwrap(data, error, 'Record inspection result') as InspectionEvent
 }

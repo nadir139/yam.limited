@@ -3251,3 +3251,62 @@ link from a new project to an existing vessel; a handover Action that marks
 what transfers (the twin, parts, maintenance, history, decisions) and what
 stays private (finance, messages), ends the seller's access and records the
 transfer as an event; an export of the record as files.
+
+## 69. The refit outbox (migration 056, 19 Dec 2026)
+
+Closes the first gap in §68. The three refit writes made walking the boat go
+through the device's outbox, as the logbook's do (migration 038):
+
+| Write | Outbox kind | Action | Date kept from the device |
+|---|---|---|---|
+| Raise an NCR | `ncr` | `action_raise_defect` | `p_discovered_date` (new) |
+| Move or close an NCR | `ncr_status` | `action_update_defect_status` | `p_closed_date` |
+| Record an inspection result | `inspection_result` | `action_record_inspection_result` | `p_actual_date` |
+
+**Once, however many times it arrives.** Each of the three takes
+`p_client_id`. The first call does the work and stores its answer in
+`client_writes` (client id, Action, actor, project, answer); a repeat returns
+that answer and writes nothing, so one NCR found is one NCR, one closure one
+event and one thread message. `client_write_replay()` locks the id for the
+transaction, so two copies arriving together run in turn. An id reused for
+another Action or by another person is refused. The table is generic: any
+Action becomes safe to resend with `client_write_replay` at the top and
+`client_write_record` at the end. The logbook keeps its own per-table
+`client_id` columns (036, 038).
+
+**How the functions changed.** A function cannot gain a parameter in place
+and the tooling does not run DROP, so each old function was renamed
+`*_core` (logic unchanged, execute revoked) and a new Action of the old name
+wraps it. Agents and the app call the Actions as before; the manifest lists
+`p_discovered_date` for `action_raise_defect`.
+
+**On the device.** `useCreateDefectWithCascade`, `useUpdateDefectStatus` and
+`useRecordInspectionResult` call `sendOrQueue` and return the server's answer
+or `Queued`. The NCR form shows "NCR kept on this device" (no number until it
+is sent; any change order and approval are raised then, by the server); the
+status and inspection screens say it was kept. The outbox at the top of every
+page lists kept writes; one the server refuses on arrival (the NCR was closed
+by someone else meanwhile) stays there with the reason.
+
+**Every other write.** `supabase.ts` wraps fetch so a request that never
+reached the server fails as "No signal: the server could not be reached.
+Nothing was saved or loaded…" instead of "TypeError: Failed to fetch", and
+mutations run with `networkMode: 'always'`, so a write without signal fails
+at once rather than spinning in memory until the app is closed.
+
+**Reads.** Queries keep `gcTime` 14 days, the same as the saved cache, so the
+device keeps what was read rather than the last five minutes of it.
+
+**Still not offline (true on 19 Dec):** photos (an NCR has no photo
+attachment yet); documents and drawings (signed URLs made on demand); route
+chunks never loaded online; pre-loading a project's record so the device
+holds what nobody opened; the agent.
+
+Tested on the live database in a rolled-back transaction: the same NCR sent
+twice gives one NCR and one event with the device's date; a status change and
+a closure sent twice give two events and one message; an inspection result
+sent twice gives one event; an id reused for another Action, or by another
+person, is refused; a future date is refused; a call without an id still
+works; `client_writes` and the `*_core` functions are closed to
+`authenticated`. Not tested in a browser.
+

@@ -23,6 +23,10 @@ vi.mock('./db', () => ({
   recordReading: fake('reading'),
   recordService: fake('service'),
   recordRest: fake('rest'),
+  raiseDefect: fake('ncr'),
+  // Positional, as db.ts has them: recorded as one object to check the order.
+  updateDefectStatus: async (...args: unknown[]) => fake('ncr_status')('', args),
+  recordInspectionResult: async (...args: unknown[]) => fake('inspection_result')('', args),
 }))
 
 const { sendOrQueue, flushOutbox } = await import('./sync')
@@ -133,6 +137,54 @@ describe('isRetryable', () => {
   it('tells "no answer" from "refused"', () => {
     expect(isRetryable(new Error('TypeError: Failed to fetch'))).toBe(true)
     expect(isRetryable(new Error('JWT expired'))).toBe(true)
+    // How supabase.ts names a request that never reached the server.
+    expect(isRetryable(new Error('No signal: the server could not be reached.'))).toBe(true)
     expect(isRetryable(new Error('An entry needs some words'))).toBe(false)
+  })
+})
+
+describe('refit writes (migration 056)', () => {
+  it('keeps an NCR raised without signal and sends it, client id included', async () => {
+    behaviour = 'offline'
+    const r = await sendOrQueue({
+      kind: 'ncr',
+      projectId: 'p1',
+      userEmail: 'kim@example.com',
+      clientId: 'n1',
+      payload: { title: 'Weep at keel bolt 4', clientId: 'n1', discovered_date: '2026-12-18' },
+      summary: 'NCR: Weep at keel bolt 4',
+    })
+    expect(isQueued(r)).toBe(true)
+    behaviour = 'ok'
+    const f = await flushOutbox('kim@example.com')
+    expect(f.sent.map((i) => i.kind)).toEqual(['ncr'])
+    expect(sent[0]).toEqual(['ncr', { title: 'Weep at keel bolt 4', clientId: 'n1', discovered_date: '2026-12-18' }])
+  })
+
+  it('sends a kept NCR closure and inspection result with their client ids in place', async () => {
+    behaviour = 'offline'
+    await sendOrQueue({
+      kind: 'ncr_status',
+      projectId: 'p1',
+      userEmail: 'kim@example.com',
+      clientId: 's1',
+      payload: { id: 'd1', status: 'CLOSED', closedDate: '2026-12-18', notes: 'Rebedded', clientId: 's1' },
+      summary: 'NCR-2026-004 → closed',
+    })
+    await new Promise((r) => setTimeout(r, 5))
+    await sendOrQueue({
+      kind: 'inspection_result',
+      projectId: 'p1',
+      userEmail: 'kim@example.com',
+      clientId: 'i1',
+      payload: { id: 'ins1', result: 'PASS', notes: null, actualDate: '2026-12-18', clientId: 'i1' },
+      summary: 'INSP-007: pass',
+    })
+    behaviour = 'ok'
+    await flushOutbox('kim@example.com')
+    expect(sent).toEqual([
+      ['ncr_status', ['d1', 'CLOSED', '2026-12-18', 'Rebedded', 's1']],
+      ['inspection_result', ['ins1', 'PASS', null, '2026-12-18', 'i1']],
+    ])
   })
 })

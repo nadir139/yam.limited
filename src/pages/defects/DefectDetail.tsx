@@ -1,4 +1,5 @@
 import { QueryError } from '@/components/QueryError'
+import { KEPT_MESSAGE, isQueued } from '@/lib/outbox'
 import { firstFailedQuery } from '@/lib/query-error'
 import { DocumentOpenLink } from '@/components/DocumentOpenLink'
 import { hasDocumentFile } from '@/lib/db'
@@ -186,8 +187,8 @@ export default function DefectDetail() {
             disabled={updateDefect.isPending}
             onClick={() =>
               updateDefect.mutate(
-                { id: defect.id, status: 'IN_PROGRESS' },
-                { onSuccess: () => showToast('NCR marked In Progress.') },
+                { id: defect.id, status: 'IN_PROGRESS', label: defect.ncr_number },
+                { onSuccess: (r) => showToast(isQueued(r) ? KEPT_MESSAGE : 'NCR marked In Progress.') },
               )
             }
           >
@@ -492,12 +493,13 @@ export default function DefectDetail() {
                     status: 'CLOSED',
                     closedDate: localToday(),
                     notes: closeNotes,
+                    label: defect.ncr_number,
                   },
                   {
-                    onSuccess: () => {
+                    onSuccess: (r) => {
                       setCloseDialogOpen(false)
                       setCloseNotes('')
-                      showToast('NCR closed. Your note is on the record.')
+                      showToast(isQueued(r) ? KEPT_MESSAGE : 'NCR closed. Your note is on the record.')
                     },
                     onError: (e) => setCloseError(e.message),
                   },

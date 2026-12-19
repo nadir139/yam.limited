@@ -3729,8 +3729,10 @@ export type Database = {
       action_raise_defect: {
         Args: {
           p_class_item_ref?: string
+          p_client_id?: string
           p_cost_impact?: number
           p_description: string
+          p_discovered_date?: string
           p_disposition: string
           p_inspection_event_id?: string
           p_is_class_defect?: boolean
@@ -3773,6 +3775,7 @@ export type Database = {
       action_record_inspection_result: {
         Args: {
           p_actual_date?: string
+          p_client_id?: string
           p_inspection_id: string
           p_notes?: string
           p_result: string
@@ -4087,6 +4090,7 @@ export type Database = {
       }
       action_update_defect_status: {
         Args: {
+          p_client_id?: string
           p_closed_date?: string
           p_defect_id: string
           p_notes?: string
