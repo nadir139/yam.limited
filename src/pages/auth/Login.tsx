@@ -9,16 +9,29 @@ import '@/components/landing/landing.css'
 
 const RESEND_SECONDS = 30
 
+/**
+ * True in an app saved to the home screen. On an iPhone such an app keeps its
+ * own sign-in, apart from Safari's, so the emailed link (which opens Safari)
+ * cannot sign it in: the code can.
+ */
+const isHomeScreenApp = () =>
+  typeof window !== 'undefined' &&
+  (window.matchMedia?.('(display-mode: standalone)').matches ||
+    (navigator as Navigator & { standalone?: boolean }).standalone === true)
+
 export default function Login() {
-  const { login, user, isLoading } = useAuth()
+  const { login, verifyCode, user, isLoading } = useAuth()
   // Empty, not pre-filled. This is the public sign-in page: a default address
   // showed one person's email to every visitor, and sent them that person's
-  // magic link if they pressed the button.
+  // sign-in email if they pressed the button.
   const [email, setEmail] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [sent, setSent] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [resendCountdown, setResendCountdown] = useState(0)
+  const [code, setCode] = useState('')
+  const [isVerifying, setIsVerifying] = useState(false)
+  const standalone = isHomeScreenApp()
 
   // One timer, owned by an effect, so leaving the page cannot leave an
   // interval ticking on an unmounted component.
@@ -44,6 +57,17 @@ export default function Login() {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     void send()
+  }
+
+  // Signing in with the code from the email. On success the auth listener
+  // sets the user and the redirect below takes over.
+  const handleCode = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setIsVerifying(true)
+    setError(null)
+    const result = await verifyCode(email.trim(), code)
+    setIsVerifying(false)
+    if (result.error) setError(result.error)
   }
 
   // Already signed in: the form has nothing to offer.
@@ -72,9 +96,36 @@ export default function Login() {
             >
               <div className="text-sm font-semibold mb-1">Check your email</div>
               <div className="text-xs" style={{ color: 'hsl(var(--muted-foreground))' }}>
-                We sent a magic link to <strong>{email}</strong>. Click it to sign in.
+                {standalone ? (
+                  <>
+                    We sent an email to <strong>{email}</strong>. Type the code from it below: the link in it
+                    opens Safari, which cannot sign in this home-screen app.
+                  </>
+                ) : (
+                  <>
+                    We sent an email to <strong>{email}</strong>. Click the link in it, or type its code below.
+                  </>
+                )}
               </div>
             </div>
+            <form onSubmit={handleCode} className="flex flex-col gap-2 text-left">
+              <Label htmlFor="code">Code from the email</Label>
+              <Input
+                id="code"
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                pattern="[0-9 ]*"
+                maxLength={12}
+                placeholder="123456"
+                autoFocus={standalone}
+                className="text-center font-mono text-lg tracking-[0.3em]"
+              />
+              <Button type="submit" className="w-full" disabled={isVerifying || code.replace(/\s+/g, '').length < 6}>
+                {isVerifying ? 'Signing in…' : 'Sign in with code'}
+              </Button>
+            </form>
             {error && (
               <p className="text-xs" style={{ color: 'hsl(var(--destructive))' }}>
                 {error}
@@ -91,12 +142,12 @@ export default function Login() {
                 ? `Resend in ${resendCountdown}s`
                 : isSubmitting
                 ? 'Sending...'
-                : 'Resend magic link'}
+                : 'Send a new email'}
             </Button>
             <button
               className="text-xs underline"
               style={{ color: 'hsl(var(--muted-foreground))' }}
-              onClick={() => { setSent(false); setError(null) }}
+              onClick={() => { setSent(false); setError(null); setCode('') }}
             >
               Use a different email
             </button>
@@ -129,7 +180,7 @@ export default function Login() {
             )}
 
             <Button type="submit" className="w-full mt-2" disabled={isSubmitting}>
-              {isSubmitting ? 'Sending…' : 'Email me a sign-in link'}
+              {isSubmitting ? 'Sending…' : 'Email me a sign-in code'}
             </Button>
           </form>
         )}

@@ -8,6 +8,8 @@ interface AuthContextType {
   user: AuthUser | null
   isLoading: boolean
   login: (email: string) => Promise<{ error?: string }>
+  /** Signs in with the code from the sign-in email (see verifyCode below). */
+  verifyCode: (email: string, code: string) => Promise<{ error?: string }>
   logout: () => Promise<void>
 }
 
@@ -36,6 +38,7 @@ const AuthContext = createContext<AuthContextType>({
   user: null,
   isLoading: true,
   login: async () => ({}),
+  verifyCode: async () => ({}),
   logout: async () => {},
 })
 
@@ -123,6 +126,32 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return {}
   }
 
+  // The code in the sign-in email, typed into this app.
+  //
+  // An app saved to the iPhone home screen keeps its own storage, apart from
+  // Safari's, and a link in an email always opens in Safari. So the magic
+  // link signed in Safari, never the home-screen app. The same email carries
+  // a one-time code (the Magic Link template must include {{ .Token }});
+  // typing it here signs in whichever app or browser it is typed into.
+  const verifyCode = async (email: string, code: string): Promise<{ error?: string }> => {
+    if (!isSupabaseConfigured) {
+      return { error: 'Sign-in is unavailable: this build has no Supabase credentials.' }
+    }
+    const token = code.replace(/\s+/g, '')
+    if (!/^\d{6,10}$/.test(token)) return { error: 'The code is the 6 to 10 digits in the email.' }
+    // 'email' covers the sign-in code and, for someone signing in for the
+    // first time, the sign-up confirmation code.
+    const { error } = await supabase.auth.verifyOtp({ email, token, type: 'email' })
+    if (error) {
+      return {
+        error: /expired|invalid/i.test(error.message)
+          ? 'That code is wrong or has expired. Codes work once, for an hour: ask for a new email.'
+          : error.message,
+      }
+    }
+    return {}
+  }
+
   const logout = async () => {
     const leaving = user?.id
     try {
@@ -147,7 +176,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, isLoading, login, logout }}>
+    <AuthContext.Provider value={{ user, isLoading, login, verifyCode, logout }}>
       {children}
     </AuthContext.Provider>
   )
