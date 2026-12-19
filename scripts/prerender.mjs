@@ -24,6 +24,9 @@
 // A page with "draft": true in pages.json is still built (so the owner can
 // review it at its URL) but is noindex, left out of the sitemap, and exempt
 // from the word-count minimum while its copy is being written.
+// A page with "noindex": true is finished but kept out of search on purpose
+// (Dec 2026: /sardinia, so the index says refits and the twin, not
+// concierge): noindex and out of the sitemap, word minimum still applies.
 //
 // The build fails if a page has no rewrite, if a route in src/App.tsx is
 // neither prerendered nor rewritten to the shell (it would 404 on reload), or
@@ -230,7 +233,8 @@ for (const page of pages) {
   // data-prerendered tells main.tsx which route this markup belongs to, so a
   // stale copy (the service worker's offline index.html) is never hydrated
   // as a different page.
-  let html = (page.draft ? withNoindex : (h) => h)(withHead(template, page)).replace(
+  const hidden = page.draft || page.noindex
+  let html = (hidden ? withNoindex : (h) => h)(withHead(template, page)).replace(
     ROOT_EMPTY,
     () => `<div id="root" data-prerendered="${path}">${body}</div>`,
   )
@@ -238,10 +242,10 @@ for (const page of pages) {
   if (ld) html = html.replace('</head>', () => `    ${ld}\n  </head>`)
   mkdirSync(dirname(`dist/${file}`), { recursive: true }) // nested routes, e.g. /work/<slug>
   writeFileSync(`dist/${file}`, html)
-  report.push(`${path} (${words} words${page.draft ? ', draft' : ''})`)
+  report.push(`${path} (${words} words${page.draft ? ', draft' : page.noindex ? ', noindex' : ''})`)
 }
 
-writeFileSync('dist/sitemap.xml', sitemapFor(pages.filter((p) => !p.draft)))
+writeFileSync('dist/sitemap.xml', sitemapFor(pages.filter((p) => !p.draft && !p.noindex)))
 
 console.log(`  ✓ Prerendered ${report.join(', ')}; sitemap.xml, shell.html and 404.html written.`)
 // The SSR bundle imports the Supabase client, whose timers would keep Node alive.
