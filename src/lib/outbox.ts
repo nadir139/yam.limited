@@ -1,8 +1,9 @@
 // The outbox: what was written on this device and has not reached the
 // server yet (migration 038, offline mode).
 //
-// At sea a phone loses signal for hours. A log entry, a day, a reading, a
-// service or a month of rest written then is kept here, in IndexedDB, which
+// At sea a phone loses signal for hours, and an engine room at a yard has
+// none. A log entry, a day, a reading, a service, a month of rest, an NCR,
+// an NCR's new status or an inspection's result written then is kept here, in IndexedDB, which
 // survives closing the app and restarting the phone, and is sent when the
 // signal comes back. Each item carries the client id it was first sent with,
 // so an item that did reach the server before the connection dropped is
@@ -13,7 +14,17 @@
 // permission gone) stays, marked with the server's reason, until they fix
 // and resend it or discard it.
 
-export type OutboxKind = 'log_entry' | 'log_day' | 'reading' | 'service' | 'rest' | 'orb'
+export type OutboxKind =
+  | 'log_entry'
+  | 'log_day'
+  | 'reading'
+  | 'service'
+  | 'rest'
+  | 'orb'
+  // Refit writes made walking the boat (migration 056).
+  | 'ncr'
+  | 'ncr_status'
+  | 'inspection_result'
 
 export interface OutboxItem {
   /** The client id the write is sent with; also the item's key. */
@@ -138,7 +149,7 @@ export async function removeFromOutbox(id: string) {
 export function isRetryable(e: unknown): boolean {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return true
   const msg = e instanceof Error ? e.message : typeof e === 'object' && e && 'message' in e ? String((e as { message: unknown }).message) : String(e)
-  return /failed to fetch|networkerror|network request failed|load failed|fetch failed|timeout|timed out|jwt expired|invalid jwt|503|502|504/i.test(msg)
+  return /no signal|failed to fetch|networkerror|network request failed|load failed|fetch failed|timeout|timed out|jwt expired|invalid jwt|503|502|504/i.test(msg)
 }
 
 /** What a write returns when it was kept for later instead of sent. */

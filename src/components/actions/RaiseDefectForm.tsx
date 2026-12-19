@@ -1,6 +1,6 @@
 import { eur } from '@/lib/format'
 import React, { useState } from 'react'
-import { GitBranch, AlertTriangle, CheckCircle2, Plus } from 'lucide-react'
+import { GitBranch, AlertTriangle, CheckCircle2, CloudOff, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -21,6 +21,7 @@ import {
   type CascadeResult,
 } from '@/lib/query-hooks'
 import { useTranslation } from '@/lib/i18n'
+import { KEPT_MESSAGE, isQueued, type Queued } from '@/lib/outbox'
 import type { DefectRecord } from '@/lib/types'
 
 const SEVERITY_COLORS: Record<DefectRecord['severity'], string> = {
@@ -34,7 +35,8 @@ const SEVERITY_COLORS: Record<DefectRecord['severity'], string> = {
 interface Props {
   workPackageId?: string
   inspectionEventId?: string
-  onSuccess?: (result: CascadeResult) => void
+  /** Called with the server's answer, or with Queued when kept for later. */
+  onSuccess?: (result: CascadeResult | Queued) => void
 }
 
 export default function RaiseDefectForm({ workPackageId, inspectionEventId, onSuccess }: Props) {
@@ -44,6 +46,8 @@ export default function RaiseDefectForm({ workPackageId, inspectionEventId, onSu
   const ROOT_CAUSES = useVocabulary('ROOT_CAUSE')
   const [open, setOpen] = useState(false)
   const [cascadeResult, setCascadeResult] = useState<CascadeResult | null>(null)
+  // No signal: the NCR is in the device's outbox, with no number yet.
+  const [kept, setKept] = useState<string | null>(null)
   const [form, setForm] = useState<DefectFormInput>({
     title: '',
     description: '',
@@ -69,7 +73,8 @@ export default function RaiseDefectForm({ workPackageId, inspectionEventId, onSu
     e.preventDefault()
     mutation.mutate(form, {
       onSuccess: (result) => {
-        setCascadeResult(result)
+        if (isQueued(result)) setKept(form.title)
+        else setCascadeResult(result)
         onSuccess?.(result)
       },
     })
@@ -78,6 +83,7 @@ export default function RaiseDefectForm({ workPackageId, inspectionEventId, onSu
   const handleClose = () => {
     setOpen(false)
     setCascadeResult(null)
+    setKept(null)
     mutation.reset()
     setForm({
       title: '',
@@ -117,7 +123,30 @@ export default function RaiseDefectForm({ workPackageId, inspectionEventId, onSu
 
       <Dialog open={open} onOpenChange={(v) => { if (!v) handleClose() }}>
         <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
-          {cascadeResult ? (
+          {kept !== null ? (
+            /* ─── Kept on this device: sent, numbered and cascaded on signal ─── */
+            <div className="flex flex-col gap-4">
+              <DialogHeader>
+                <DialogTitle className="flex items-center gap-2">
+                  <CloudOff size={18} style={{ color: 'hsl(35 80% 35%)' }} />
+                  NCR kept on this device
+                </DialogTitle>
+              </DialogHeader>
+              <div
+                className="rounded-md p-3 text-sm"
+                style={{ backgroundColor: 'hsl(var(--muted))', color: 'hsl(var(--muted-foreground))' }}
+              >
+                {kept}
+              </div>
+              <p className="text-sm" style={{ color: 'hsl(var(--muted-foreground))' }}>
+                {KEPT_MESSAGE}. It gets its number, and any change order and approval it implies, when it
+                reaches the server. The outbox at the top of the page shows it until then.
+              </p>
+              <DialogFooter>
+                <Button onClick={handleClose}>Done</Button>
+              </DialogFooter>
+            </div>
+          ) : cascadeResult ? (
             /* ─── Cascade result screen ─── */
             <div className="flex flex-col gap-4">
               <DialogHeader>

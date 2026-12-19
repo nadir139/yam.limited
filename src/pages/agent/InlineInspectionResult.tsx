@@ -1,4 +1,6 @@
 import React, { useState } from 'react'
+import { toast } from 'sonner'
+import { KEPT_MESSAGE, isQueued } from '@/lib/outbox'
 import { ClipboardCheck, CheckCircle2, AlertTriangle, XCircle, AlertCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -73,9 +75,11 @@ export default function InlineInspectionResult({
     e.preventDefault()
     setError(null)
     record.mutate(
-      { id: inspection.id, result, notes: notes || null, actualDate },
+      { id: inspection.id, result, notes: notes || null, actualDate, label: inspection.inspection_number },
       {
-        onSuccess: () => {
+        onSuccess: (r) => {
+          // No signal: kept in the device's outbox and sent on signal.
+          if (isQueued(r)) toast.success(KEPT_MESSAGE)
           setJustRecorded(result)
           setOpen(false)
           setNotes('')

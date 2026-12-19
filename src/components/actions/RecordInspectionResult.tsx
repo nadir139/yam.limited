@@ -16,6 +16,7 @@ import { useRecordInspectionResult, usePermissions } from '@/lib/query-hooks'
 import RaiseDefectForm from './RaiseDefectForm'
 import type { InspectionEvent, InspectionResult } from '@/lib/types'
 import { localToday } from '@/lib/format'
+import { KEPT_MESSAGE, isQueued } from '@/lib/outbox'
 import { DateField } from '@/components/ui/date-field'
 
 const RESULT_OPTIONS: {
@@ -56,6 +57,8 @@ interface Props {
 export default function RecordInspectionResult({ inspection, onSuccess }: Props) {
   const [open, setOpen] = useState(false)
   const [done, setDone] = useState(false)
+  // No signal: the result is in the device's outbox, not on the record yet.
+  const [kept, setKept] = useState(false)
   const [result, setResult] = useState<InspectionResult>('PASS')
   const [notes, setNotes] = useState('')
   const [actualDate, setActualDate] = useState(localToday())
@@ -73,9 +76,11 @@ export default function RecordInspectionResult({ inspection, onSuccess }: Props)
         result,
         notes: notes || null,
         actualDate,
+        label: inspection.inspection_number,
       },
       {
-        onSuccess: () => {
+        onSuccess: (r) => {
+          setKept(isQueued(r))
           setDone(true)
           onSuccess?.()
         },
@@ -86,6 +91,7 @@ export default function RecordInspectionResult({ inspection, onSuccess }: Props)
   const handleClose = () => {
     setOpen(false)
     setDone(false)
+    setKept(false)
     setResult('PASS')
     setNotes('')
     setActualDate(localToday())
@@ -115,9 +121,15 @@ export default function RecordInspectionResult({ inspection, onSuccess }: Props)
               <DialogHeader>
                 <DialogTitle className="flex items-center gap-2">
                   <span style={{ color: selectedOption.color }}>{selectedOption.icon}</span>
-                  Result Recorded — {selectedOption.label}
+                  {kept ? 'Result kept on this device' : 'Result Recorded'} — {selectedOption.label}
                 </DialogTitle>
               </DialogHeader>
+
+              {kept && (
+                <p className="text-sm" style={{ color: 'hsl(var(--muted-foreground))' }}>
+                  {KEPT_MESSAGE}.
+                </p>
+              )}
 
               <div
                 className="rounded-md p-3 text-sm"

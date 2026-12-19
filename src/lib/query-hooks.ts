@@ -1,7 +1,9 @@
 import { useEffect, useMemo } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import * as db from './db'
-import { sendOrQueue } from './sync'
+import { sendOrQueue, type InspectionResultPayload, type NcrStatusPayload } from './sync'
+import type { Queued } from './outbox'
+import { localToday } from './format'
 import { useActiveProject, useProjectId } from '@/contexts/ProjectContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { demoBlocks } from './demo'
@@ -215,19 +217,40 @@ export type CascadeResult = db.CascadeResult
  * and Owner Approval; the result reports whether the cascade fired so the UI
  * can show what else moved.
  */
+//
+// Raising an NCR, moving one and recording an inspection's result are made
+// walking the boat, where there is often no signal. They go through
+// sendOrQueue like the logbook (migration 056): sent at once with signal,
+// kept on the device without, each with a client id so a resend is the same
+// write. The result is the server's answer, or Queued when it was kept.
 export function useCreateDefectWithCascade() {
   const invalidate = useCascadeInvalidation()
   const projectId = useProjectId()
-  return useMutation<CascadeResult, Error, DefectFormInput>({
-    mutationFn: (input) => db.raiseDefect(projectId, input),
+  const { user } = useAuth()
+  return useMutation<CascadeResult | Queued, Error, DefectFormInput>({
+    networkMode: 'always',
+    mutationFn: (input) => {
+      const clientId = db.newClientId()
+      return sendOrQueue<CascadeResult>({
+        kind: 'ncr',
+        projectId,
+        userEmail: user?.email ?? '',
+        clientId,
+        // The device's date: an NCR found on Monday and sent on Tuesday says Monday.
+        payload: { ...input, clientId, discovered_date: localToday() },
+        summary: `NCR: ${input.title.slice(0, 80)}`,
+      })
+    },
     onSuccess: invalidate,
   })
 }
 
 export function useUpdateDefectStatus() {
   const invalidate = useCascadeInvalidation()
+  const projectId = useProjectId()
+  const { user } = useAuth()
   return useMutation<
-    DefectRecord,
+    DefectRecord | Queued,
     Error,
     {
       id: string
@@ -235,10 +258,30 @@ export function useUpdateDefectStatus() {
       closedDate?: string | null
       /** Required by the Action for CLOSED and DISPUTED. */
       notes?: string | null
+      /** The NCR number, for the outbox list when the change is kept. */
+      label?: string
     }
   >({
-    mutationFn: ({ id, status, closedDate, notes }) =>
-      db.updateDefectStatus(id, status, closedDate, notes),
+    networkMode: 'always',
+    mutationFn: ({ id, status, closedDate, notes, label }) => {
+      const clientId = db.newClientId()
+      const payload: NcrStatusPayload = {
+        id,
+        status,
+        // Closed on the day it was closed, not the day the signal came back.
+        closedDate: closedDate ?? (status === 'CLOSED' ? localToday() : null),
+        notes: notes ?? null,
+        clientId,
+      }
+      return sendOrQueue<DefectRecord>({
+        kind: 'ncr_status',
+        projectId,
+        userEmail: user?.email ?? '',
+        clientId,
+        payload: payload as unknown as Record<string, unknown>,
+        summary: `${label ?? 'NCR'} → ${status.replace('_', ' ').toLowerCase()}`,
+      })
+    },
     onSuccess: invalidate,
   })
 }
@@ -258,18 +301,39 @@ export function useAmendDefectImpact() {
 
 export function useRecordInspectionResult() {
   const invalidate = useCascadeInvalidation()
+  const projectId = useProjectId()
+  const { user } = useAuth()
   return useMutation<
-    InspectionEvent,
+    InspectionEvent | Queued,
     Error,
     {
       id: string
       result: InspectionEvent['result']
       notes?: string | null
       actualDate?: string | null
+      /** The inspection number, for the outbox list when the result is kept. */
+      label?: string
     }
   >({
-    mutationFn: ({ id, result, notes, actualDate }) =>
-      db.recordInspectionResult(id, result, notes ?? null, actualDate ?? null),
+    networkMode: 'always',
+    mutationFn: ({ id, result, notes, actualDate, label }) => {
+      const clientId = db.newClientId()
+      const payload: InspectionResultPayload = {
+        id,
+        result,
+        notes: notes ?? null,
+        actualDate: actualDate ?? localToday(),
+        clientId,
+      }
+      return sendOrQueue<InspectionEvent>({
+        kind: 'inspection_result',
+        projectId,
+        userEmail: user?.email ?? '',
+        clientId,
+        payload: payload as unknown as Record<string, unknown>,
+        summary: `${label ?? 'Inspection'}: ${result.replace('_', ' ').toLowerCase()}`,
+      })
+    },
     onSuccess: invalidate,
   })
 }

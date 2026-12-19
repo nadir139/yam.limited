@@ -61,6 +61,20 @@ const queryClient = new QueryClient({
       staleTime: 60_000,
       refetchOnWindowFocus: false,
       retry: 1,
+      // Keep what was read for as long as the device keeps its saved copy
+      // (14 days, query-cache-store.ts). React Query's default drops a query
+      // no screen has used for five minutes, and the next save then
+      // overwrote the kept copy without it: offline, the device held only
+      // the last few minutes of reading, not the boat's record.
+      gcTime: 14 * 86_400_000,
+    },
+    mutations: {
+      // A write runs even when the browser says it is offline. React Query's
+      // default parks it in memory until the signal returns: the button
+      // spins, and closing the app loses it. Now it either goes to the
+      // outbox (refit and logbook writes) or fails at once with "No signal",
+      // so nothing looks saved that is not.
+      networkMode: 'always',
     },
   },
 });

@@ -41,6 +41,15 @@ handed to a buyer. Candidates, in order: a refit outbox (NCRs, inspections,
 photos) and keeping the twin on the device; vessel ownership plus a handover
 Action.
 
+Done 19 Dec: **the refit outbox** (migration 056, YAM-KNOWLEDGE §69): raising
+an NCR, moving or closing one and recording an inspection result are kept on
+the device without signal and sent when it returns, each once; every other
+write says "No signal" instead of hanging; what was read stays on the device
+14 days, not 5 minutes. Still not offline: photos (NCRs have no photo
+attachment yet), documents, pages never opened online. Next on this line:
+NCR photos kept on the device, then pre-loading a project's record when the
+device is online.
+
 ## Focus and freeze (20 Nov 2026)
 
 Live usage on 20 Nov: 4 accounts, 1 active in 30 days, no contact inquiries

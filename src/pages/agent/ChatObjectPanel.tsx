@@ -1,4 +1,6 @@
 import { eur, localToday } from '@/lib/format'
+import { toast } from 'sonner'
+import { KEPT_MESSAGE, isQueued } from '@/lib/outbox'
 import { useNavigate } from 'react-router-dom'
 import { X, ExternalLink, AlertCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -109,7 +111,11 @@ export default function ChatObjectPanel({
 
   const run = <T,>(m: { mutate: (v: T, o: object) => void }, vars: T) => {
     setError(null)
-    m.mutate(vars, { onError: (e: Error) => setError(e.message) })
+    m.mutate(vars, {
+      onError: (e: Error) => setError(e.message),
+      // No signal: the write is in the device's outbox, not on the record yet.
+      onSuccess: (r: unknown) => isQueued(r) && toast.success(KEPT_MESSAGE),
+    })
   }
 
   let title = number
@@ -140,6 +146,7 @@ export default function ChatObjectPanel({
           closedDate:
             status === 'CLOSED' ? localToday() : null,
           notes: note,
+          label: d.ncr_number,
         })
         setPendingStatus(null)
         setReason('')

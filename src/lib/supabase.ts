@@ -39,6 +39,30 @@ export const supabaseConfig = {
   anonKey: supabaseAnonKey ?? '',
 } as const
 
+/**
+ * fetch, with a failure to reach the server named for what it is.
+ *
+ * Without a connection the browser's fetch throws "TypeError: Failed to
+ * fetch", which supabase-js passes on as the error message, so a write made
+ * in an engine room showed that, or nothing. This names it "No signal: …".
+ * Writes that can wait (outbox kinds in sync.ts) read that as retryable and
+ * keep the write; every other write shows it, so the person knows it was not
+ * saved. An aborted request is passed on unchanged.
+ */
+export const NO_SIGNAL_NAME = 'No signal'
+async function fetchNamingNoSignal(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  try {
+    return await fetch(input, init)
+  } catch (e) {
+    if (e instanceof Error && e.name === 'AbortError') throw e
+    // supabase-js reports this as "<name>: <message>".
+    const err = new Error('the server could not be reached. Nothing was saved or loaded; try again when you are back online.')
+    err.name = NO_SIGNAL_NAME
+    ;(err as Error & { cause?: unknown }).cause = e
+    throw err
+  }
+}
+
 export const supabase = createClient(
   supabaseUrl || 'https://unconfigured.invalid',
   supabaseAnonKey || 'unconfigured',
@@ -47,5 +71,6 @@ export const supabase = createClient(
       persistSession: true,
       autoRefreshToken: isSupabaseConfigured,
     },
+    global: { fetch: fetchNamingNoSignal },
   },
 )
