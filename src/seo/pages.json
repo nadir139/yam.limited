@@ -30,7 +30,69 @@
       "@type": "Service",
       "name": "Sardinia yacht concierge",
       "serviceType": "Yacht and holiday concierge",
-      "areaServed": { "@type": "Place", "name": "Sardinia, Italy" }
+      "areaServed": {
+        "@type": "Place",
+        "name": "Sardinia, Italy"
+      }
+    }
+  },
+  {
+    "path": "/refit-management",
+    "title": "Yacht refit management and owner's representation | YAM",
+    "description": "Owner's representation for yacht refits and new builds: specification, yard selection, supervision on site, every variation checked, delivery and sea trials. Recorded in YAM.",
+    "lastmod": "2026-12-19",
+    "priority": 0.8,
+    "draft": true,
+    "breadcrumb": "Refit management",
+    "schema": {
+      "@type": "Service",
+      "name": "Yacht refit management and owner's representation",
+      "serviceType": "Owner's representation for yacht refits and new builds",
+      "areaServed": "Worldwide"
+    }
+  },
+  {
+    "path": "/engineering",
+    "title": "Yacht engineering: structures, rigging and systems | YAM",
+    "description": "Structural checks, mast and rigging engineering, composite work, hydraulics and electronics for sailing yachts, to the standards of grand-prix programmes.",
+    "lastmod": "2026-12-19",
+    "priority": 0.7,
+    "draft": true,
+    "breadcrumb": "Engineering",
+    "schema": {
+      "@type": "Service",
+      "name": "Yacht engineering",
+      "serviceType": "Structural, rigging, composite, hydraulic and electronic engineering for yachts",
+      "areaServed": "Worldwide"
+    }
+  },
+  {
+    "path": "/cfd",
+    "title": "Yacht CFD and performance prediction (VPP) | YAM",
+    "description": "Free-surface CFD for hull resistance and appendages, and velocity prediction for sailing yachts. Every result with its grid study and stated uncertainty.",
+    "lastmod": "2026-12-19",
+    "priority": 0.7,
+    "draft": true,
+    "breadcrumb": "CFD and performance",
+    "schema": {
+      "@type": "Service",
+      "name": "Yacht CFD and performance prediction",
+      "serviceType": "Computational fluid dynamics and velocity prediction for sailing yachts",
+      "areaServed": "Worldwide"
+    }
+  },
+  {
+    "path": "/work/j-class-rigging-refit",
+    "title": "Case study: J-Class mast and rigging refit | YAM",
+    "description": "A complete mast and rigging refit on a J-Class yacht, run end to end by YAM: owning the worklist and the deadline.",
+    "lastmod": "2026-12-19",
+    "priority": 0.6,
+    "draft": true,
+    "breadcrumb": "J-Class rigging refit",
+    "schema": {
+      "@type": "CreativeWork",
+      "name": "J-Class mast and rigging refit",
+      "about": "A complete mast and rigging refit on a J-Class yacht"
     }
   }
 ]

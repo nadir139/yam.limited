@@ -21,6 +21,10 @@
 //                    Vercel serves it with a real 404 status.
 //   dist/sitemap.xml generated from pages.json, so a new page is listed.
 //
+// A page with "draft": true in pages.json is still built (so the owner can
+// review it at its URL) but is noindex, left out of the sitemap, and exempt
+// from the word-count minimum while its copy is being written.
+//
 // The build fails if a page has no rewrite, if a route in src/App.tsx is
 // neither prerendered nor rewritten to the shell (it would 404 on reload), or
 // if robots.txt disallows a page the sitemap lists.
@@ -221,12 +225,12 @@ for (const page of pages) {
   }
   const words = wordCount(body)
   if (!/<h1[\s>]/.test(body)) fail(`${path} rendered without an <h1>.`)
-  if (words < MIN_WORDS) fail(`${path} rendered only ${words} words; expected at least ${MIN_WORDS}.`)
+  if (!page.draft && words < MIN_WORDS) fail(`${path} rendered only ${words} words; expected at least ${MIN_WORDS}.`)
 
   // data-prerendered tells main.tsx which route this markup belongs to, so a
   // stale copy (the service worker's offline index.html) is never hydrated
   // as a different page.
-  let html = withHead(template, page).replace(
+  let html = (page.draft ? withNoindex : (h) => h)(withHead(template, page)).replace(
     ROOT_EMPTY,
     () => `<div id="root" data-prerendered="${path}">${body}</div>`,
   )
@@ -234,10 +238,10 @@ for (const page of pages) {
   if (ld) html = html.replace('</head>', () => `    ${ld}\n  </head>`)
   mkdirSync(dirname(`dist/${file}`), { recursive: true }) // nested routes, e.g. /work/<slug>
   writeFileSync(`dist/${file}`, html)
-  report.push(`${path} (${words} words)`)
+  report.push(`${path} (${words} words${page.draft ? ', draft' : ''})`)
 }
 
-writeFileSync('dist/sitemap.xml', sitemapFor(pages))
+writeFileSync('dist/sitemap.xml', sitemapFor(pages.filter((p) => !p.draft)))
 
 console.log(`  ✓ Prerendered ${report.join(', ')}; sitemap.xml, shell.html and 404.html written.`)
 // The SSR bundle imports the Supabase client, whose timers would keep Node alive.

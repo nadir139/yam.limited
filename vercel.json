@@ -7,6 +7,10 @@
   "rewrites": [
     { "source": "/ontology", "destination": "/ontology.html" },
     { "source": "/sardinia", "destination": "/sardinia.html" },
+    { "source": "/refit-management", "destination": "/refit-management.html" },
+    { "source": "/engineering", "destination": "/engineering.html" },
+    { "source": "/cfd", "destination": "/cfd.html" },
+    { "source": "/work/j-class-rigging-refit", "destination": "/work/j-class-rigging-refit.html" },
     { "source": "/login", "destination": "/shell.html" },
     { "source": "/demo", "destination": "/shell.html" },
     { "source": "/auth/(.*)", "destination": "/shell.html" },
