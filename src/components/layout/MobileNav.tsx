@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { BookOpen, Box, Boxes, CalendarRange, Gauge, LayoutDashboard, LogOut, Menu, Plane, Sparkles, UsersRound, Wallet } from 'lucide-react'
+import { BookOpen, Box, Boxes, CalendarRange, Gauge, LayoutDashboard, LogOut, Menu, Plane, Sparkles, UsersRound, Wallet, KeyRound } from 'lucide-react'
+import SetPasswordDialog from '@/components/auth/SetPasswordDialog'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { useAuth } from '@/contexts/AuthContext'
 import { useApprovals, useDefects, useMyOpenItemCount, useMyRole } from '@/lib/query-hooks'
@@ -195,6 +196,20 @@ export default function MobileNav() {
             >
               <LogOut size={13} /> {t('nav.signOut')}
             </button>
+            <SetPasswordDialog
+              trigger={(open) => (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMoreOpen(false)
+                    open()
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs"
+                >
+                  <KeyRound size={13} /> Password
+                </button>
+              )}
+            />
           </div>
         </SheetContent>
       </Sheet>
