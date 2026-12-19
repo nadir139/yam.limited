@@ -3381,3 +3381,24 @@ users) and **Confirm signup** (first sign-in of a new address). The templates
 live in the dashboard, not in this repository, and the sandbox cannot reach
 the Management API to change them.
 
+
+## 72. Password sign-in (19 Dec 2026)
+
+**Why.** The code from §71 needs `{{ .Token }}` in the email templates, and
+Supabase only lets the templates be edited once custom SMTP is set up. Until
+then the home-screen app had no way in.
+
+**What.** A password is optional and set by the person themselves:
+- `setPassword()` (`AuthContext`) calls `supabase.auth.updateUser({ password })`;
+  refused for the demo account and under 8 characters.
+- `SetPasswordDialog` (`src/components/auth/`) opens from **Set password** in
+  the sidebar and **Password** in the mobile menu.
+- `loginWithPassword()` calls `signInWithPassword`; a wrong pair reads
+  "That email and password do not match".
+- The login page has two modes, link and password. The home-screen app opens
+  on password, with a hint: sign in once in Safari or on a computer with the
+  link, then choose Set password.
+
+**Needs** the Email provider's password sign-in enabled (the Supabase default).
+The better long-term fix is still custom SMTP plus `{{ .Token }}`, which
+makes the code from §71 work and lifts the built-in email rate limit.

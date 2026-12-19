@@ -10,6 +10,10 @@ interface AuthContextType {
   login: (email: string) => Promise<{ error?: string }>
   /** Signs in with the code from the sign-in email (see verifyCode below). */
   verifyCode: (email: string, code: string) => Promise<{ error?: string }>
+  /** Signs in with email and password (see loginWithPassword below). */
+  loginWithPassword: (email: string, password: string) => Promise<{ error?: string }>
+  /** Sets or changes the signed-in person's password. */
+  setPassword: (password: string) => Promise<{ error?: string }>
   logout: () => Promise<void>
 }
 
@@ -39,6 +43,8 @@ const AuthContext = createContext<AuthContextType>({
   isLoading: true,
   login: async () => ({}),
   verifyCode: async () => ({}),
+  loginWithPassword: async () => ({}),
+  setPassword: async () => ({}),
   logout: async () => {},
 })
 
@@ -152,6 +158,38 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return {}
   }
 
+  // Email and password: the way into the iPhone home-screen app until the
+  // sign-in email can carry a code (that needs custom SMTP, §71). Optional:
+  // a password exists only for someone who set one while signed in.
+  const loginWithPassword = async (email: string, password: string): Promise<{ error?: string }> => {
+    if (!isSupabaseConfigured) {
+      return { error: 'Sign-in is unavailable: this build has no Supabase credentials.' }
+    }
+    const { error } = await supabase.auth.signInWithPassword({ email, password })
+    if (error) {
+      return {
+        error: /invalid login credentials/i.test(error.message)
+          ? 'Wrong email or password. No password yet? Sign in with the email link in Safari or on a computer, then set one there.'
+          : error.message,
+      }
+    }
+    return {}
+  }
+
+  const setPassword = async (password: string): Promise<{ error?: string }> => {
+    if (user?.isDemo) return { error: 'The demo account cannot have a password.' }
+    if (password.length < 8) return { error: 'Use at least 8 characters.' }
+    const { error } = await supabase.auth.updateUser({ password })
+    if (error) {
+      return {
+        error: /reauthenticat|recent/i.test(error.message)
+          ? 'For safety, sign out and back in with the email link, then set the password straight away.'
+          : error.message,
+      }
+    }
+    return {}
+  }
+
   const logout = async () => {
     const leaving = user?.id
     try {
@@ -176,7 +214,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, isLoading, login, verifyCode, logout }}>
+    <AuthContext.Provider value={{ user, isLoading, login, verifyCode, loginWithPassword, setPassword, logout }}>
       {children}
     </AuthContext.Provider>
   )

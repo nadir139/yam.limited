@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
-import { LogOut, X } from 'lucide-react'
+import { KeyRound, LogOut, X } from 'lucide-react'
+import SetPasswordDialog from '@/components/auth/SetPasswordDialog'
 import { Badge } from '@/components/ui/badge'
 import Logo from '@/assets/logo.svg'
 import { useAuth } from '@/contexts/AuthContext'
@@ -203,6 +204,28 @@ export default function Sidebar({ onClose }: SidebarProps) {
           <LogOut size={14} />
           {t('nav.signOut')}
         </button>
+        <SetPasswordDialog
+          trigger={(open) => (
+            <button
+              onClick={open}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
+                fontSize: '12px',
+                color: 'rgba(255,255,255,0.5)',
+                background: 'none',
+                border: 'none',
+                cursor: 'pointer',
+                padding: '4px 0',
+                width: '100%',
+              }}
+            >
+              <KeyRound size={13} />
+              Set password
+            </button>
+          )}
+        />
       </div>
     </div>
   )

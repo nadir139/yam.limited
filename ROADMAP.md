@@ -56,6 +56,10 @@ kept on the device without signal and sent behind their NCR; removable with
 a reason, never deleted. Next on this line: pre-loading a project's record
 (and its photos) while online, so the device holds what nobody opened.
 
+Done 19 Dec: **sign-in from the iPhone home screen** (YAM-KNOWLEDGE §71-72):
+the emailed code (needs custom SMTP to edit the templates) and an optional
+password, set from the menu after one link sign-in in Safari.
+
 ## Focus and freeze (20 Nov 2026)
 
 Live usage on 20 Nov: 4 accounts, 1 active in 30 days, no contact inquiries
