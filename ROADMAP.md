@@ -32,6 +32,15 @@ Next: a priced offer on the landing page; more fixes on notes (link two
 packages SS instead of FS, chase a supplier as an action item); the revised
 drawing re-read as a diff.
 
+Done 19 Dec: **the decision record** (migration 055, YAM-KNOWLEDGE §67):
+every approval decision and every agent fix applied or dismissed is kept with
+its proposal, cost and schedule effect, who decided, through what, and why;
+the agent reads it (`get_decisions`). **Audit** of offline and of a sale
+handover (§68): offline holds for the logbook only; the twin cannot yet be
+handed to a buyer. Candidates, in order: a refit outbox (NCRs, inspections,
+photos) and keeping the twin on the device; vessel ownership plus a handover
+Action.
+
 ## Focus and freeze (20 Nov 2026)
 
 Live usage on 20 Nov: 4 accounts, 1 active in 30 days, no contact inquiries

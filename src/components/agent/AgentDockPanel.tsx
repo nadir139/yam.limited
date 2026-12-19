@@ -146,7 +146,7 @@ export default function AgentDockPanel({
                   <LinkedText text={n.body} index={n.refs} openNumbers={openNumbers(`n:${n.id}`)} onToggle={toggle(`n:${n.id}`)} />
                 </div>
                 {panels(`n:${n.id}`)}
-                <NoteProposals proposals={n.proposals} onNavigate={onClose} />
+                <NoteProposals noteId={n.id} projectId={n.project_id} proposals={n.proposals} onNavigate={onClose} />
                 {n.suggestion && (
                   <button
                     type="button"
