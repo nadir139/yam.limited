@@ -3361,3 +3361,23 @@ once and logs one event; direct inserts are refused; a non-member sees none.
 Shrinking checked in headless Chromium (4000x3000 to 2048x1536 JPEG, an
 unreadable HEIC refused with the fix). Not tested on a phone.
 
+## 71. Signing in from the iPhone home screen (19 Dec 2026)
+
+**The problem.** An app saved to the iPhone home screen keeps its own
+storage, apart from Safari's. A link in an email always opens in Safari, so
+the magic link signed in Safari and never the home-screen app: the owner
+could not get into the installed app at all.
+
+**The fix.** The sign-in email also carries a one-time code. After "Email me
+a sign-in code", the login page shows a code field; `verifyCode()`
+(`AuthContext`) calls `supabase.auth.verifyOtp({ email, token, type: 'email' })`,
+which signs in whatever app or browser the code is typed into. In the
+home-screen app the page says to use the code, because the link opens
+Safari. The link still works in a browser.
+
+**Needs the email templates to include the code** (Supabase dashboard →
+Authentication → Email Templates): `{{ .Token }}` in **Magic Link** (existing
+users) and **Confirm signup** (first sign-in of a new address). The templates
+live in the dashboard, not in this repository, and the sandbox cannot reach
+the Management API to change them.
+
