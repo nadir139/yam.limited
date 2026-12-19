@@ -36,6 +36,8 @@ export type NoteProposal =
       params: Record<string, string | number | boolean | null>
       label: string
       effect: string
+      /** Days the fix moves the project finish, when the writer gives it. */
+      schedule_days?: number | null
     }
   | { kind: 'link'; href: string; label: string }
 
@@ -135,4 +137,81 @@ export async function setBriefEmail(projectId: string, on: boolean): Promise<boo
   const { data, error } = await supabase.rpc('set_agent_brief_email', { p_project_id: projectId, p_on: on })
   if (error) throw error
   return Boolean(data)
+}
+
+// ─── The decision record (migration 055) ─────────────────────────────────────
+
+/**
+ * A proposal put to a person and what they decided. Written only by the
+ * database (approval decisions, and the two Actions below); read under RLS.
+ */
+export interface Decision {
+  id: string
+  project_id: string
+  kind: 'OWNER_APPROVAL' | 'AGENT_PROPOSAL'
+  subject_type: string
+  subject_id: string
+  subject_number: string | null
+  proposed_by_agent: boolean
+  proposed_at: string
+  proposal: Record<string, unknown>
+  cost_amount: number | null
+  schedule_days: number | null
+  agent_note_id: string | null
+  proposal_index: number | null
+  outcome: 'ACCEPTED' | 'REJECTED'
+  decided_by_name: string
+  decided_via: 'app' | 'agent' | null
+  decided_at: string
+  reason: string | null
+}
+
+export const decisionsKey = (projectId: string) => ['decisions', projectId] as const
+
+/** Decisions on agent fixes for this project: which fixes are already settled. */
+export async function fetchAgentFixDecisions(projectId: string): Promise<Decision[]> {
+  const { data, error } = await supabase
+    .from('decisions')
+    .select('*')
+    .eq('project_id', projectId)
+    .eq('kind', 'AGENT_PROPOSAL')
+    .order('decided_at', { ascending: false })
+    .limit(200)
+  if (error) throw error
+  return (data ?? []) as Decision[]
+}
+
+export const useAgentFixDecisions = (projectId: string) =>
+  useQuery({
+    queryKey: decisionsKey(projectId),
+    queryFn: () => fetchAgentFixDecisions(projectId),
+    enabled: !!projectId,
+    staleTime: 60_000,
+  })
+
+/**
+ * Applies the fix at `index` on the note. The database reads the fix from the
+ * note itself, runs it with the caller's permissions and records ACCEPTED in
+ * the same transaction, so a client cannot apply something the agent never
+ * proposed.
+ */
+export async function applyAgentProposal(noteId: string, index: number, reason?: string | null) {
+  const { data, error } = await supabase.rpc('action_apply_agent_proposal', {
+    p_note_id: noteId,
+    p_proposal_index: index,
+    p_reason: reason ?? null,
+  })
+  if (error) throw new Error(error.message)
+  return data as { decision: Decision }
+}
+
+/** Turns the fix down and records REJECTED, with the reason when given. */
+export async function dismissAgentProposal(noteId: string, index: number, reason?: string | null) {
+  const { data, error } = await supabase.rpc('action_dismiss_agent_proposal', {
+    p_note_id: noteId,
+    p_proposal_index: index,
+    p_reason: reason ?? null,
+  })
+  if (error) throw new Error(error.message)
+  return data as { decision: Decision }
 }

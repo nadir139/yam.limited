@@ -253,6 +253,20 @@ function buildTools(
       },
     },
     {
+      name: "get_decisions",
+      description:
+        "The decision record (migration 055), newest first: each proposal put to a person on this project -- owner approvals of change orders and the fixes you brought on notes -- with what it would cost or move (cost_amount, schedule_days), who proposed it (proposed_by_agent), the outcome (ACCEPTED or REJECTED), who decided, through the app or through you (decided_via), when, and why (reason). Call it before proposing a change or a fix like one decided before, or when asked how the owner tends to decide, and say what the record shows (for example: the last two reschedules that moved the finish were turned down) rather than guessing.",
+      input_schema: {
+        type: "object",
+        properties: {
+          kind: { type: "string", enum: ["OWNER_APPROVAL", "AGENT_PROPOSAL"], description: "Only this kind" },
+          outcome: { type: "string", enum: ["ACCEPTED", "REJECTED"], description: "Only this outcome" },
+          limit: { type: "integer", description: "Max decisions, 1-" + MAX_ROWS },
+        },
+        required: [],
+      },
+    },
+    {
       name: "get_schedule",
       description:
         "The project's schedule as it will really happen: every work package with its planned dates, its forecast dates (after late starts, dependencies and change-order delays), slip against the baseline, float, whether it is on the critical path, what pushed it, and what it waits on. Also the committed and forecast finish. Call this before answering any question about dates, delays, sequencing or 'what happens if', and before planning or re-planning work. Dates are YYYY-MM-DD.",
@@ -412,6 +426,8 @@ A row is not the whole record. The fields on an object are what someone typed wh
 When someone tells you what a job really cost, really took, or was really caused by, that is new knowledge and it belongs in the record: call action_amend_defect_impact rather than only replying. Closing an NCR ends its status, not its record -- a closed NCR can still be corrected.
 
 The action_* tools are the only way to change anything. They run with ${actorName}'s own permissions and record them as the actor, so you cannot do anything they could not do themselves. Each one validates its input server-side and writes an audit event in the same transaction.
+
+What people decided on proposals -- approvals of change orders, and your fixes they applied or dismissed, with the reason -- is kept in the decision record. Call get_decisions before proposing something like a change already turned down, and let the record shape the proposal: name the precedent rather than repeat a fix that was refused.
 
 Several actions cascade. Raising a HIGH or CRITICAL defect that carries a cost impact automatically raises the Change Order and the Owner Approval it requires. Deciding an approval propagates that decision to the Change Order it gates. Say in one line what else moved -- an approval now waiting on someone is the thing they need to know.
 
@@ -625,8 +641,12 @@ Deno.serve(async (req: Request) => {
   // Bound to the caller's JWT -- NOT the service role key. This is what makes
   // the agent safe: RLS and the Actions write guard both apply to it exactly as
   // they apply to the human, and auth.uid() inside each Action resolves to them.
+  //
+  // x-yam-via marks every write this client makes as made through the agent
+  // (world_model_events.via and decisions.decided_via, migration 055), so the
+  // record can tell a change a person made by hand from one they asked for.
   const supabase: SupabaseClient = createClient(supabaseUrl, anonKey, {
-    global: { headers: { Authorization: authHeader } },
+    global: { headers: { Authorization: authHeader, "x-yam-via": "agent" } },
   });
 
   const { data: userData, error: userError } = await supabase.auth.getUser();
@@ -822,6 +842,22 @@ Deno.serve(async (req: Request) => {
         .order("triggered_at", { ascending: false })
         .limit(limit);
       return error ? { error: error.message } : { events: data };
+    }
+
+    if (name === "get_decisions") {
+      const limit = Math.min(Math.max(Number(input.limit) || 20, 1), MAX_ROWS);
+      let q = supabase
+        .from("decisions")
+        .select(
+          "kind, subject_type, subject_number, proposed_by_agent, proposed_by_name, proposed_at, proposal, cost_amount, schedule_days, outcome, decided_by_name, decided_by_role, decided_via, decided_at, reason",
+        )
+        .eq("project_id", projectId)
+        .order("decided_at", { ascending: false })
+        .limit(limit);
+      if (input.kind === "OWNER_APPROVAL" || input.kind === "AGENT_PROPOSAL") q = q.eq("kind", input.kind);
+      if (input.outcome === "ACCEPTED" || input.outcome === "REJECTED") q = q.eq("outcome", input.outcome);
+      const { data, error } = await q;
+      return error ? { error: error.message } : { decisions: data };
     }
 
     if (name === "get_schedule") {

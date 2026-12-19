@@ -3132,3 +3132,122 @@ documents, so a visitor could not do the same.
     them (sandboxes are purged from SQL, which cannot clear Storage).
 - **Known gap:** if the user presses Stop after the upload, the files stay
   in `agent-inbox/` unregistered.
+
+## 67. The decision record (migration 055, Dec 2026)
+
+The audit log says what changed. It did not keep the proposal next to the
+decision, so "the owner rejects reschedules that move a critical package
+more than a week" could not be read from it. That pairing (what was put to a
+person, what it would cost or move, what they decided, how fast and why) is
+the structured operational history the twin learns from (ROADMAP principle:
+data gravity is the moat).
+
+- **`decisions`** (append-only: `authenticated` may only SELECT, under
+  `is_project_member`; rows are written by definer functions only). Columns:
+  project, vessel (so the record can travel with the boat), `kind`
+  (`OWNER_APPROVAL` | `AGENT_PROPOSAL`), subject (type, id, number), the
+  proposal (`proposed_by_agent`, `proposed_by_name`, `proposed_at`,
+  `proposal` jsonb, `cost_amount`, `schedule_days`), the decision
+  (`outcome` ACCEPTED/REJECTED, `decided_by`, name, role, `decided_via`
+  app/agent, `decided_at`, `reason`) and what ran (`executed_action`,
+  `executed_params`, `result_event_id`). One decision per approval and per
+  note fix (partial unique indexes).
+- **Approvals** are recorded by a trigger on `APPROVAL_DECISION` events
+  (`decisions_after_event` → `record_approval_decision`), so every path is
+  caught: approval queue, change-order page, agent. The proposal carries the
+  approval's title, tier, deadline and its change order (cost, schedule days,
+  trigger, NCR). The 13 approval decisions already in the database were
+  backfilled.
+- **Agent fixes:** `action_apply_agent_proposal(note, index, reason?)` reads
+  the fix from the note itself, never from the caller, checks it is on the
+  allow-list (`agent_proposal_allowed`, same list as `NoteProposals.tsx`),
+  runs it with the caller's own permissions and records ACCEPTED in the same
+  transaction. `action_dismiss_agent_proposal` records REJECTED with an
+  optional reason, and needs the same permission as applying. A fix is
+  decided once. `schedule_days` comes from the fix's `schedule_days` when the
+  writer gives it, else from its effect text ("(+3 days)", "finish stays").
+  Both Actions are in `ontology_actions` with `is_agent_usable = false`: a
+  fix is a person's call.
+- **`world_model_events.via`**: `agent` when the request carried
+  `x-yam-via: agent` (the agent Edge Function's client sets it, v24), `app`
+  for a signed-in person, null for system jobs. Set by column default
+  (`request_via()`), so no Action changed. Self-declared: it labels the
+  caller's own writes and grants nothing.
+- **UI:** a fix on a note shows Apply and Dismiss (Dismiss asks "Why not?",
+  optional); once decided it shows "Applied · name" or "Dismissed · name"
+  from the record. Fixes applied before 055 are still shown as applied when
+  the work package holds the proposed dates.
+- **Agent:** `get_decisions` (kind, outcome, limit) reads the record; the
+  prompt tells it to check it before proposing something like a change
+  already turned down.
+- `demo_purge` deletes a visitor's decisions first.
+
+Verified on the live database: the backfill (13 of 13); in a rolled-back
+transaction as a demo owner's rep: an approval rejected through the agent
+header recorded REJECTED with `decided_via` agent, role, reason, cost and an
+event with `via` agent; apply moved the package 3 days and recorded ACCEPTED
+with `schedule_days` 3 and the result event; a second apply, an index with no
+fix and an Action off the allow-list were refused; dismiss recorded REJECTED
+with its reason; direct UPDATE/DELETE on `decisions` refused; a non-member
+sees none. `demo_purge` still purges a sandbox with decisions. App:
+typecheck, lint, 66 unit tests, build. Agent: `deno check`. Not browser-tested
+against a backend (the sandbox cannot reach Supabase).
+
+Not yet: a decision on an NCR disposition or a release request; decisions
+read across projects of the same vessel (today project-scoped, like the rest
+of the refit record); the record shown as a page.
+
+## 68. Offline and the sale handover: what is true today (audit, 19 Dec 2026)
+
+Read from the code and the live database, not from the docs.
+
+**Offline**
+- **Writes that wait for signal:** only the logbook family goes through
+  `sendOrQueue` (`src/lib/query-hooks.ts`): log days, log entries, hours of
+  rest, readings, services, Oil Record Book entries. Every refit write (NCR,
+  inspection, work package, change order, approval, document, part, message,
+  agent fix) calls Supabase directly and fails without signal.
+- **Reads:** the React Query cache is saved to IndexedDB per user
+  (`query-persist.tsx`) and restored on start, kept 14 days. The client uses
+  the default `gcTime` (5 min) for most queries, so a query no screen has
+  used for five minutes is dropped from the cache, and the next save
+  overwrites the kept copy without it. In practice the device keeps roughly
+  what was opened in the last few minutes online, not the boat's record.
+- **Files:** documents and drawings open through a signed URL made on demand
+  (10 min, `db.ts`), so none open offline. The 3D model file is a query with
+  `gcTime` 30 min and is kept only if it was viewed recently.
+- **App shell:** the service worker precaches `index.html` and icons only.
+  Route chunks under `/assets/` are cached the first time they load, so a
+  page never opened online does not open offline.
+- **Agent:** an Edge Function; nothing offline.
+- So "works offline" holds for the crew's log at sea. It does not hold for
+  the refit record or the twin.
+
+**Handing the twin over at a sale**
+- **No owner of the boat.** `vessels` has no owner or members. Every read is
+  `is_project_member(project_id)`; a vessel is readable through any project
+  on it.
+- **The refit record is project-only.** Work packages, NCRs, change orders,
+  approvals, inspections, documents, messages, events and now decisions
+  carry `project_id` only. Vessel-level records (parts, spaces, connections,
+  crew, certificates, logbook, readings, services, finance) carry
+  `vessel_id`, but logbook and finance reads still check the project.
+- **No way to put a new project on an existing boat.**
+  `action_create_project` takes no vessel, and `action_set_project_vessel`
+  creates a new vessel when the project has none. Two vessels in the live
+  database have two projects each; they were linked by seed SQL, not by the
+  app.
+- **No transfer, export or handover function** exists (searched the
+  database's functions).
+- **What a sale looks like today:** invite the buyer to the existing
+  projects. They then see everything, including the seller's finance ledger,
+  payment agreements and messages; nothing separates what passes with the
+  boat from what stays with the seller. The seller keeps access until
+  removed (`action_remove_member` needs a reason and refuses to remove the
+  last member).
+
+What would make the twin the boat's (not built): an owner of the vessel; a
+link from a new project to an existing vessel; a handover Action that marks
+what transfers (the twin, parts, maintenance, history, decisions) and what
+stays private (finance, messages), ends the seller's access and records the
+transfer as an event; an export of the record as files.
