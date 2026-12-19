@@ -3310,3 +3310,54 @@ person, is refused; a future date is refused; a call without an id still
 works; `client_writes` and the `*_core` functions are closed to
 `authenticated`. Not tested in a browser.
 
+## 70. NCR photos, taken without signal (migration 057, 19 Dec 2026)
+
+An NCR is a claim about the boat; the photo is what it is argued from. Until
+now an NCR could not carry one.
+
+**Server.** `defect_photos` (NCR, storage path, caption, taken at, size, who
+added it, removed at/by/why); members read it, only the Actions write it.
+Files go to the existing `project-documents` bucket under
+`<project>/ncr-photos/<photo client id>.<ext>`; its policies (migration 023)
+already let a member upload into their project's folder, so no Storage
+policy changed. The bucket has no update or delete policy: a file, once
+uploaded, stays.
+
+- `action_attach_defect_photo(p_storage_path, p_defect_id | p_defect_client_id,
+  p_caption, p_taken_at, p_client_id)`: checks the path is in the NCR's
+  project folder and the file is uploaded and an image, inserts the row and
+  a `DEFECT_PHOTO_ADDED` event on the NCR. An NCR raised on the device and
+  not yet sent is named by its client id: the server finds the NCR its own
+  answer to that write created (`client_writes`, §69). Same once-only rule.
+  Allowed to everyone who may raise an NCR.
+- `action_remove_defect_photo(p_photo_id, p_reason)`: marks it removed with
+  the reason and a `DEFECT_PHOTO_REMOVED` event; the row and file stay.
+  Allowed to whoever added it and to the roles that move an NCR's status.
+
+**Device.** `photo.ts` redraws each photo at most 2048 px as a JPEG (also
+turning a HEIC into a JPEG where the browser reads HEIC; elsewhere it says
+how to fix the camera setting). The outbox database gains a `blobs` store
+(version 2); the file is kept there first, under the photo's client id, and
+removed with the outbox item. Outbox kind `ncr_photo`: its sender uploads
+the file (an "already exists" answer means an earlier send got through) and
+calls the Action. Photos of an NCR still on the device always wait in the
+outbox behind it (oldest first), so the NCR lands first.
+
+**Screens.** The Raise NCR form takes photos (camera or library); they are
+sent with the NCR or kept behind it. The NCR page has a Photos card: the
+server's photos (links valid an hour), the ones still on this device marked
+"On this device", Add photos, and remove with a reason.
+
+**Not yet.** Photos already on the server are not kept for offline viewing
+(their links expire); captions are only set by code, not in the form; the
+agent does not read photos; discarding a kept NCR leaves its kept photos to
+be refused on send.
+
+Tested on the live database in a rolled-back transaction: a photo attached
+twice with one id gives one row and one event; a photo for an NCR not yet
+sent is refused until that NCR arrives, then lands on it; a path in another
+project or a file not uploaded is refused; removing needs a reason, works
+once and logs one event; direct inserts are refused; a non-member sees none.
+Shrinking checked in headless Chromium (4000x3000 to 2048x1536 JPEG, an
+unreadable HEIC refused with the fix). Not tested on a phone.
+

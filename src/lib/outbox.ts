@@ -25,6 +25,8 @@ export type OutboxKind =
   | 'ncr'
   | 'ncr_status'
   | 'inspection_result'
+  // A photo on an NCR (migration 057); its file is kept in the blob store.
+  | 'ncr_photo'
 
 export interface OutboxItem {
   /** The client id the write is sent with; also the item's key. */
@@ -52,6 +54,8 @@ export interface OutboxItem {
 
 const DB = 'yam-outbox'
 const STORE = 'items'
+/** Files a kept write needs (an NCR photo), keyed by the item's id. */
+const BLOBS = 'blobs'
 const FALLBACK_KEY = 'yam.outbox'
 
 type Listener = () => void
@@ -72,9 +76,23 @@ function openDb(): Promise<IDBDatabase | null> {
   dbPromise = new Promise((resolve) => {
     try {
       if (typeof indexedDB === 'undefined') return resolve(null)
-      const req = indexedDB.open(DB, 1)
-      req.onupgradeneeded = () => req.result.createObjectStore(STORE, { keyPath: 'id' })
-      req.onsuccess = () => resolve(req.result)
+      // Version 2 (migration 057) adds the blob store for photos.
+      const req = indexedDB.open(DB, 2)
+      req.onupgradeneeded = () => {
+        const db = req.result
+        if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: 'id' })
+        if (!db.objectStoreNames.contains(BLOBS)) db.createObjectStore(BLOBS)
+      }
+      req.onsuccess = () => {
+        // Another tab opening a newer version: let it, and reopen next time.
+        req.result.onversionchange = () => {
+          req.result.close()
+          dbPromise = null
+        }
+        resolve(req.result)
+      }
+      // An older tab holding version 1 open: wait for it rather than give up.
+      req.onblocked = () => undefined
       req.onerror = () => resolve(null)
     } catch {
       resolve(null)
@@ -94,10 +112,15 @@ function writeFallback(items: OutboxItem[]) {
   localStorage.setItem(FALLBACK_KEY, JSON.stringify(items))
 }
 
-function tx<T>(db: IDBDatabase, mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBRequest<T> | void): Promise<T | undefined> {
+function tx<T>(
+  db: IDBDatabase,
+  mode: IDBTransactionMode,
+  run: (s: IDBObjectStore) => IDBRequest<T> | void,
+  store: string = STORE,
+): Promise<T | undefined> {
   return new Promise((resolve, reject) => {
-    const t = db.transaction(STORE, mode)
-    const req = run(t.objectStore(STORE))
+    const t = db.transaction(store, mode)
+    const req = run(t.objectStore(store))
     t.oncomplete = () => resolve(req ? (req.result as T) : undefined)
     t.onerror = () => reject(t.error)
     t.onabort = () => reject(t.error)
@@ -134,9 +157,37 @@ export async function updateOutbox(id: string, patch: Partial<OutboxItem>) {
 
 export async function removeFromOutbox(id: string) {
   const db = await openDb()
-  if (db) await tx(db, 'readwrite', (s) => s.delete(id))
-  else writeFallback(readFallback().filter((i) => i.id !== id))
+  if (db) {
+    await tx(db, 'readwrite', (s) => s.delete(id))
+    // Its file, if it had one, goes with it.
+    await tx(db, 'readwrite', (s) => s.delete(id), BLOBS).catch(() => undefined)
+  } else writeFallback(readFallback().filter((i) => i.id !== id))
   notify()
+}
+
+// ─── Files kept with a write (NCR photos) ─────────────────────────────────────
+
+/**
+ * Keeps a file on the device under a write's id. Throws where the device
+ * cannot (no IndexedDB, storage full), so the page can say the photo was not
+ * kept rather than lose it quietly.
+ */
+export async function putBlob(id: string, blob: Blob) {
+  const db = await openDb()
+  if (!db) throw new Error('This device cannot keep photos while offline: there is no storage for them')
+  await tx(db, 'readwrite', (s) => s.put(blob, id), BLOBS)
+  navigator.storage?.persist?.().catch(() => undefined)
+}
+
+export async function getBlob(id: string): Promise<Blob | undefined> {
+  const db = await openDb()
+  if (!db) return undefined
+  return tx<Blob>(db, 'readonly', (s) => s.get(id) as IDBRequest<Blob>, BLOBS)
+}
+
+export async function deleteBlob(id: string) {
+  const db = await openDb()
+  if (db) await tx(db, 'readwrite', (s) => s.delete(id), BLOBS).catch(() => undefined)
 }
 
 // ─── Whether a failure means "try again later" ────────────────────────────────
@@ -149,7 +200,7 @@ export async function removeFromOutbox(id: string) {
 export function isRetryable(e: unknown): boolean {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return true
   const msg = e instanceof Error ? e.message : typeof e === 'object' && e && 'message' in e ? String((e as { message: unknown }).message) : String(e)
-  return /no signal|failed to fetch|networkerror|network request failed|load failed|fetch failed|timeout|timed out|jwt expired|invalid jwt|503|502|504/i.test(msg)
+  return /no signal|could not be reached|failed to fetch|networkerror|network request failed|load failed|fetch failed|timeout|timed out|jwt expired|invalid jwt|503|502|504/i.test(msg)
 }
 
 /** What a write returns when it was kept for later instead of sent. */

@@ -27,10 +27,11 @@ vi.mock('./db', () => ({
   // Positional, as db.ts has them: recorded as one object to check the order.
   updateDefectStatus: async (...args: unknown[]) => fake('ncr_status')('', args),
   recordInspectionResult: async (...args: unknown[]) => fake('inspection_result')('', args),
+  attachDefectPhoto: async (payload: unknown) => fake('ncr_photo')('', payload),
 }))
 
 const { sendOrQueue, flushOutbox } = await import('./sync')
-const { listOutbox, isQueued, isRetryable } = await import('./outbox')
+const { listOutbox, isQueued, isRetryable, enqueue } = await import('./outbox')
 
 const entry = (clientId: string, body = 'Anchored') => ({
   kind: 'log_entry' as const,
@@ -139,6 +140,8 @@ describe('isRetryable', () => {
     expect(isRetryable(new Error('JWT expired'))).toBe(true)
     // How supabase.ts names a request that never reached the server.
     expect(isRetryable(new Error('No signal: the server could not be reached.'))).toBe(true)
+    // Storage reports the same failure without the name.
+    expect(isRetryable(new Error('the server could not be reached. Nothing was saved or loaded'))).toBe(true)
     expect(isRetryable(new Error('An entry needs some words'))).toBe(false)
   })
 })
@@ -186,5 +189,26 @@ describe('refit writes (migration 056)', () => {
       ['ncr_status', ['d1', 'CLOSED', '2026-12-18', 'Rebedded', 's1']],
       ['inspection_result', ['ins1', 'PASS', null, '2026-12-18', 'i1']],
     ])
+  })
+})
+
+describe('NCR photos (migration 057)', () => {
+  it('marks a kept photo whose file is gone as refused, with the reason, instead of dropping it', async () => {
+    // No IndexedDB here, so no file is kept: the case of a cleared device.
+    // Kept as useAddDefectPhotos keeps a photo behind an NCR still on the device.
+    await enqueue({
+      id: 'ph1',
+      kind: 'ncr_photo',
+      projectId: 'p1',
+      userEmail: 'kim@example.com',
+      payload: { defectId: 'd1', defectClientId: null, storagePath: 'p1/ncr-photos/ph1.jpg', mimeType: 'image/jpeg', caption: null, takenAt: null, clientId: 'ph1' },
+      summary: 'NCR-2026-004: photo',
+    })
+    const r = await flushOutbox('kim@example.com')
+    expect(r.refused).toHaveLength(1)
+    expect(sent).toHaveLength(0)
+    const [kept] = await listOutbox()
+    expect(kept).toMatchObject({ status: 'failed' })
+    expect(kept.lastError).toMatch(/no longer on this device/)
   })
 })
