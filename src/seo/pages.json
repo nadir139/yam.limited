@@ -23,8 +23,9 @@
     "path": "/sardinia",
     "title": "Sardinia yacht concierge | YAM",
     "description": "Yacht and holiday services in Sardinia: moorings and dockage, charters, villas, watersports, hotels, regatta planning, boat repair and surveyors, and emergency assistance on the island.",
-    "lastmod": "2026-12-18",
+    "lastmod": "2026-12-19",
     "priority": 0.6,
+    "noindex": true,
     "breadcrumb": "Sardinia concierge",
     "schema": {
       "@type": "Service",
