@@ -877,6 +877,94 @@ export async function updateDefectStatus(
   return unwrap(data, error, 'Update defect status') as DefectRecord
 }
 
+// ─── NCR photos (migration 057) ──────────────────────────────────────────────
+
+export interface DefectPhoto {
+  id: string
+  project_id: string
+  defect_id: string
+  storage_path: string
+  caption: string | null
+  taken_at: string | null
+  mime_type: string | null
+  file_size: number | null
+  added_by_name: string | null
+  created_at: string
+  removed_at: string | null
+}
+
+/** A photo with a short-lived link to show it (the bucket is private). */
+export interface DefectPhotoWithUrl extends DefectPhoto {
+  url: string | null
+}
+
+/** What a photo write holds; its file travels separately (the outbox's blob store). */
+export interface DefectPhotoPayload {
+  /** The NCR, when it is on the server. */
+  defectId: string | null
+  /** Or the client id of an NCR raised on this device and not yet sent. */
+  defectClientId: string | null
+  storagePath: string
+  mimeType: string
+  caption: string | null
+  takenAt: string | null
+  clientId: string
+}
+
+const PHOTO_URL_TTL_SECONDS = 60 * 60
+
+/** The NCR's photos, newest first, each with a link valid for an hour. */
+export async function fetchDefectPhotos(defectId: string): Promise<DefectPhotoWithUrl[]> {
+  const { data, error } = await supabase
+    .from('defect_photos')
+    .select('*')
+    .eq('defect_id', defectId)
+    .is('removed_at', null)
+    .order('created_at', { ascending: false })
+  if (error) throw new Error(error.message)
+  const photos = (data ?? []) as DefectPhoto[]
+  if (photos.length === 0) return []
+  const { data: signed } = await supabase.storage
+    .from('project-documents')
+    .createSignedUrls(photos.map((p) => p.storage_path), PHOTO_URL_TTL_SECONDS)
+  const byPath = new Map((signed ?? []).map((s) => [s.path, s.signedUrl]))
+  return photos.map((p) => ({ ...p, url: byPath.get(p.storage_path) ?? null }))
+}
+
+/**
+ * Uploads a photo and records it on the NCR. Safe to call again with the
+ * same payload: a file already uploaded is not uploaded twice (the bucket
+ * refuses the same path), and the Action returns its first answer for the
+ * same client id.
+ */
+export async function attachDefectPhoto(payload: DefectPhotoPayload, file: Blob): Promise<DefectPhoto> {
+  const { error: uploadError } = await supabase.storage
+    .from('project-documents')
+    .upload(payload.storagePath, file, { upsert: false, contentType: payload.mimeType })
+  // "Already exists": an earlier send uploaded it and lost the answer.
+  if (uploadError && !/already exists|duplicate|409/i.test(uploadError.message)) {
+    throw new Error(uploadError.message)
+  }
+  const { data, error } = await supabase.rpc('action_attach_defect_photo', {
+    p_storage_path: payload.storagePath,
+    p_defect_id: payload.defectId,
+    p_defect_client_id: payload.defectClientId,
+    p_caption: payload.caption,
+    p_taken_at: payload.takenAt,
+    p_client_id: payload.clientId,
+  })
+  return (unwrap(data, error, 'Add photo') as { photo: DefectPhoto }).photo
+}
+
+/** Takes a photo off its NCR, with the reason; the file and record are kept. */
+export async function removeDefectPhoto(photoId: string, reason: string): Promise<DefectPhoto> {
+  const { data, error } = await supabase.rpc('action_remove_defect_photo', {
+    p_photo_id: photoId,
+    p_reason: reason,
+  })
+  return (unwrap(data, error, 'Remove photo') as { photo: DefectPhoto }).photo
+}
+
 export interface DefectAmendment {
   reason: string
   cost_impact?: number | null

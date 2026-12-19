@@ -1,6 +1,6 @@
 import { eur } from '@/lib/format'
 import React, { useState } from 'react'
-import { GitBranch, AlertTriangle, CheckCircle2, CloudOff, Plus } from 'lucide-react'
+import { GitBranch, AlertTriangle, Camera, CheckCircle2, CloudOff, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/dialog'
 import { Badge } from '@/components/ui/badge'
 import {
+  useAddDefectPhotos,
   useCreateDefectWithCascade,
   usePermissions,
   useVocabulary,
@@ -48,6 +49,10 @@ export default function RaiseDefectForm({ workPackageId, inspectionEventId, onSu
   const [cascadeResult, setCascadeResult] = useState<CascadeResult | null>(null)
   // No signal: the NCR is in the device's outbox, with no number yet.
   const [kept, setKept] = useState<string | null>(null)
+  // Photos chosen with the NCR (migration 057), sent or kept after it.
+  const [photos, setPhotos] = useState<File[]>([])
+  const [photoNote, setPhotoNote] = useState<string | null>(null)
+  const addPhotos = useAddDefectPhotos()
   const [form, setForm] = useState<DefectFormInput>({
     title: '',
     description: '',
@@ -75,6 +80,30 @@ export default function RaiseDefectForm({ workPackageId, inspectionEventId, onSu
       onSuccess: (result) => {
         if (isQueued(result)) setKept(form.title)
         else setCascadeResult(result)
+        // Photos follow the NCR: by its id when it reached the server, by its
+        // client id when it is kept on the device (they then wait behind it).
+        if (photos.length) {
+          setPhotoNote(`Adding ${photos.length} photo${photos.length === 1 ? '' : 's'}…`)
+          addPhotos.mutate(
+            {
+              files: photos,
+              defectId: isQueued(result) ? null : result.defect.id,
+              defectClientId: isQueued(result) ? result.clientId : null,
+              label: isQueued(result) ? `NCR "${form.title.slice(0, 40)}"` : result.defect.ncr_number,
+            },
+            {
+              onSuccess: (r) => {
+                const parts = [
+                  r.sent ? `${r.sent} photo${r.sent === 1 ? '' : 's'} added` : null,
+                  r.kept ? `${r.kept} photo${r.kept === 1 ? '' : 's'} kept on this device` : null,
+                  r.failed.length ? `not added: ${r.failed.join('; ')}` : null,
+                ].filter(Boolean)
+                setPhotoNote(parts.join(' · '))
+              },
+              onError: (e) => setPhotoNote(`Photos not added: ${e.message}`),
+            },
+          )
+        }
         onSuccess?.(result)
       },
     })
@@ -84,6 +113,8 @@ export default function RaiseDefectForm({ workPackageId, inspectionEventId, onSu
     setOpen(false)
     setCascadeResult(null)
     setKept(null)
+    setPhotos([])
+    setPhotoNote(null)
     mutation.reset()
     setForm({
       title: '',
@@ -142,6 +173,12 @@ export default function RaiseDefectForm({ workPackageId, inspectionEventId, onSu
                 {KEPT_MESSAGE}. It gets its number, and any change order and approval it implies, when it
                 reaches the server. The outbox at the top of the page shows it until then.
               </p>
+              {photoNote && (
+                <p className="text-xs" style={{ color: 'hsl(var(--muted-foreground))' }}>
+                  <Camera size={12} className="mr-1 inline" />
+                  {photoNote}
+                </p>
+              )}
               <DialogFooter>
                 <Button onClick={handleClose}>Done</Button>
               </DialogFooter>
@@ -246,6 +283,12 @@ export default function RaiseDefectForm({ workPackageId, inspectionEventId, onSu
                 </p>
               )}
 
+              {photoNote && (
+                <p className="text-xs" style={{ color: 'hsl(var(--muted-foreground))' }}>
+                  <Camera size={12} className="mr-1 inline" />
+                  {photoNote}
+                </p>
+              )}
               <DialogFooter>
                 <Button onClick={handleClose}>Done</Button>
               </DialogFooter>
@@ -293,6 +336,44 @@ export default function RaiseDefectForm({ workPackageId, inspectionEventId, onSu
                     placeholder="e.g. Portside bilge, Frame 47–49"
                     required
                   />
+                </div>
+
+                {/* Photos: taken here, kept on the device without signal */}
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="df-photos">Photos</Label>
+                  <label
+                    htmlFor="df-photos"
+                    className="flex cursor-pointer items-center gap-2 rounded-md border border-dashed px-3 py-2 text-sm"
+                    style={{ color: 'hsl(var(--muted-foreground))' }}
+                  >
+                    <Camera size={14} />
+                    {photos.length
+                      ? `${photos.length} photo${photos.length === 1 ? '' : 's'} chosen`
+                      : 'Take or choose photos'}
+                  </label>
+                  {/* No `capture`: the phone offers the camera and the library. */}
+                  <input
+                    id="df-photos"
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    className="hidden"
+                    onChange={(e) => {
+                      const files = Array.from(e.target.files ?? [])
+                      if (files.length) setPhotos((prev) => [...prev, ...files])
+                      e.target.value = ''
+                    }}
+                  />
+                  {photos.length > 0 && (
+                    <button
+                      type="button"
+                      className="self-start text-xs underline"
+                      style={{ color: 'hsl(var(--muted-foreground))' }}
+                      onClick={() => setPhotos([])}
+                    >
+                      Clear photos
+                    </button>
+                  )}
                 </div>
 
                 {/* Severity + Root Cause row */}

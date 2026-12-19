@@ -50,6 +50,12 @@ attachment yet), documents, pages never opened online. Next on this line:
 NCR photos kept on the device, then pre-loading a project's record when the
 device is online.
 
+Done 19 Dec: **NCR photos, offline** (migration 057, YAM-KNOWLEDGE §70):
+photos on an NCR, taken with the NCR or added later, shrunk on the phone,
+kept on the device without signal and sent behind their NCR; removable with
+a reason, never deleted. Next on this line: pre-loading a project's record
+(and its photos) while online, so the device holds what nobody opened.
+
 ## Focus and freeze (20 Nov 2026)
 
 Live usage on 20 Nov: 4 accounts, 1 active in 30 days, no contact inquiries

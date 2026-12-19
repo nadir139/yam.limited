@@ -32,6 +32,7 @@ import AmendDefectImpact from '@/components/actions/AmendDefectImpact'
 import ObjectHistory from '@/components/ObjectHistory'
 import MessageThread from '@/components/MessageThread'
 import PartLinks from '@/components/parts/PartLinks'
+import DefectPhotos from '@/components/defects/DefectPhotos'
 import type { DefectSeverity } from '@/lib/types'
 
 const SEVERITY_STYLES: Record<DefectSeverity, { bg: string; text: string }> = {
@@ -265,6 +266,9 @@ export default function DefectDetail() {
           </div>
         </CardContent>
       </Card>
+
+      {/* Photos: evidence, takeable without signal (migration 057) */}
+      <DefectPhotos defectId={defect.id} ncrNumber={defect.ncr_number} />
 
       {/* Cascade section */}
       <Card>

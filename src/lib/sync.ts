@@ -7,7 +7,7 @@
 // kept, oldest first, when the signal is back.
 
 import * as db from './db'
-import { enqueue, isRetryable, listOutbox, removeFromOutbox, updateOutbox, type OutboxItem, type OutboxKind, type Queued } from './outbox'
+import { enqueue, getBlob, isRetryable, listOutbox, removeFromOutbox, updateOutbox, type OutboxItem, type OutboxKind, type Queued } from './outbox'
 
 type Sender = (projectId: string, payload: Record<string, unknown>) => Promise<unknown>
 
@@ -30,6 +30,14 @@ const SENDERS: Record<OutboxKind, Sender> = {
   inspection_result: (_p, x) => {
     const v = x as unknown as InspectionResultPayload
     return db.recordInspectionResult(v.id, v.result, v.notes, v.actualDate, v.clientId)
+  },
+  // A photo (migration 057): its file is in the outbox's blob store under the
+  // item's id, which is the photo's client id.
+  ncr_photo: async (_p, x) => {
+    const v = x as unknown as db.DefectPhotoPayload
+    const file = await getBlob(v.clientId)
+    if (!file) throw new Error('The photo is no longer on this device')
+    return db.attachDefectPhoto(v, file)
   },
 }
 
@@ -78,6 +86,7 @@ export const KEYS_FOR: Record<OutboxKind, string[]> = {
   ncr: REFIT_KEYS,
   ncr_status: REFIT_KEYS,
   inspection_result: REFIT_KEYS,
+  ncr_photo: ['defect-photos', 'events'],
 }
 
 export async function sendOrQueue<T>(args: {

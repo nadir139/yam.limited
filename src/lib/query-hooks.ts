@@ -2,7 +2,8 @@ import { useEffect, useMemo } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import * as db from './db'
 import { sendOrQueue, type InspectionResultPayload, type NcrStatusPayload } from './sync'
-import type { Queued } from './outbox'
+import { deleteBlob, enqueue, putBlob, isQueued, type Queued } from './outbox'
+import { preparePhoto } from './photo'
 import { localToday } from './format'
 import { useActiveProject, useProjectId } from '@/contexts/ProjectContext'
 import { useAuth } from '@/contexts/AuthContext'
@@ -124,6 +125,117 @@ export const useDefect = (id: string) =>
     queryFn: () => db.fetchDefect(id),
     enabled: !!id,
   })
+
+// ─── NCR photos (migration 057) ──────────────────────────────────────────────
+
+/** The NCR's photos on the server, with links valid for an hour. */
+export const useDefectPhotos = (defectId: string | undefined) =>
+  useQuery({
+    queryKey: ['defect-photos', defectId],
+    queryFn: () => db.fetchDefectPhotos(defectId!),
+    enabled: !!defectId,
+    // Links last an hour; fetch new ones well before.
+    staleTime: 10 * 60_000,
+  })
+
+export interface AddPhotosResult {
+  sent: number
+  kept: number
+  /** One line per photo that could not be sent or kept. */
+  failed: string[]
+}
+
+/**
+ * Adds photos to an NCR: on the server (by id) or raised on this device and
+ * not yet sent (by its client id). Each photo is shrunk, kept on the device
+ * first, then sent or left in the outbox; a refused or unreadable one is
+ * reported and dropped, the others go on.
+ */
+export function useAddDefectPhotos() {
+  const qc = useQueryClient()
+  const projectId = useProjectId()
+  const { user } = useAuth()
+  return useMutation<
+    AddPhotosResult,
+    Error,
+    { files: File[]; defectId?: string | null; defectClientId?: string | null; label?: string; caption?: string | null }
+  >({
+    networkMode: 'always',
+    mutationFn: async ({ files, defectId, defectClientId, label, caption }) => {
+      if (!defectId && !defectClientId) throw new Error('Say which NCR the photos are for')
+      const result: AddPhotosResult = { sent: 0, kept: 0, failed: [] }
+      for (const file of files) {
+        const clientId = db.newClientId()
+        try {
+          const photo = await preparePhoto(file)
+          const payload: db.DefectPhotoPayload = {
+            defectId: defectId ?? null,
+            defectClientId: defectId ? null : (defectClientId ?? null),
+            storagePath: `${projectId}/ncr-photos/${clientId}.${photo.ext}`,
+            mimeType: photo.mimeType,
+            caption: caption?.trim() || null,
+            takenAt: photo.takenAt,
+            clientId,
+          }
+          // On the device before anything is sent, so a dropped connection
+          // mid-upload leaves it kept rather than lost.
+          await putBlob(clientId, photo.blob)
+          const summary = `${label ?? 'NCR'}: photo${caption ? ` (${caption.slice(0, 40)})` : ''}`
+          // An NCR kept on the device has no id yet: its photos wait behind it
+          // in the outbox, which sends oldest first, so the NCR lands first.
+          if (!payload.defectId) {
+            await enqueue({
+              id: clientId,
+              kind: 'ncr_photo',
+              projectId,
+              userEmail: (user?.email ?? '').toLowerCase(),
+              payload: payload as unknown as Record<string, unknown>,
+              summary,
+            })
+            result.kept++
+            continue
+          }
+          try {
+            const r = await sendOrQueue<db.DefectPhoto>({
+              kind: 'ncr_photo',
+              projectId,
+              userEmail: user?.email ?? '',
+              clientId,
+              payload: payload as unknown as Record<string, unknown>,
+              summary,
+            })
+            if (isQueued(r)) result.kept++
+            else {
+              result.sent++
+              await deleteBlob(clientId)
+            }
+          } catch (e) {
+            await deleteBlob(clientId)
+            throw e
+          }
+        } catch (e) {
+          result.failed.push(`${file.name}: ${e instanceof Error ? e.message : String(e)}`)
+        }
+      }
+      return result
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['defect-photos'] })
+      qc.invalidateQueries({ queryKey: ['events'] })
+    },
+  })
+}
+
+export function useRemoveDefectPhoto() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (v: { photoId: string; reason: string }) => db.removeDefectPhoto(v.photoId, v.reason),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['defect-photos'] })
+      qc.invalidateQueries({ queryKey: ['events'] })
+    },
+  })
+}
 
 export const useChangeOrders = () => {
   const projectId = useProjectId()
