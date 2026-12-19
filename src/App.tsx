@@ -19,6 +19,7 @@ import { BoatOnly } from "./components/layout/BoatOnly";
 const AppShell = lazy(() => import("@/components/layout/AppShell"));
 const Ontology = lazy(() => import("./pages/Ontology"));
 const Sardinia = lazy(() => import("./pages/Sardinia"));
+const ServicePage = lazy(() => import("./pages/ServicePage"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 const Login = lazy(() => import("./pages/auth/Login"));
 const Demo = lazy(() => import("./pages/Demo"));
@@ -109,6 +110,12 @@ export const AppRoutes = () => (
                 <Route path="/" element={<Index />} />
                 <Route path="/ontology" element={<Ontology />} />
                 <Route path="/sardinia" element={<Sardinia />} />
+                {/* Service and case-study pages: copy in src/content/servicePages.ts,
+                    head tags and draft status in src/seo/pages.json. */}
+                <Route path="/refit-management" element={<ServicePage path="/refit-management" />} />
+                <Route path="/engineering" element={<ServicePage path="/engineering" />} />
+                <Route path="/cfd" element={<ServicePage path="/cfd" />} />
+                <Route path="/work/j-class-rigging-refit" element={<ServicePage path="/work/j-class-rigging-refit" />} />
                 <Route path="/login" element={<Login />} />
                 <Route path="/demo" element={<Demo />} />
                 <Route path="/auth/callback" element={<AuthCallback />} />
